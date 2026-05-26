@@ -1,6 +1,6 @@
 import { useAuth } from '../contexts/AuthContext.jsx'
 
-const WA_URL = 'https://wa.me/message/KYRAX_PLACEHOLDER'
+const WA_URL = 'https://wa.me/541150213296'
 
 export default function PendingActivation() {
   const { signOut, profile } = useAuth()
