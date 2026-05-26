@@ -5,6 +5,9 @@ import { getCachedItems, getMeliConnection } from '../lib/meli.js'
 import ConfirmModal from './ConfirmModal.jsx'
 import PublicarMLModal from './PublicarMLModal.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
+import { useAuth } from '../contexts/AuthContext.jsx'
+
+const PLAN_LIMITS = { starter: 100, pro: Infinity }
 
 const ESCENARIOS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
 
@@ -824,12 +827,16 @@ function ProductoDetail({ producto, onBack, onUpdate, onDelete, onNavigate, impo
 // ── CatalogoPanel (main) ───────────────────────────────────────────────────────
 export default function CatalogoPanel({ onNavigate }) {
   const showToast = useToast()
+  const { profile } = useAuth()
   const [productos, setProductos] = useState([])
   const [importaciones, setImportaciones] = useState([])
   const [loading, setLoading] = useState(true)
   const [busqueda, setBusqueda] = useState('')
   const [selectedId, setSelectedId] = useState(null)
   const [showNuevo, setShowNuevo] = useState(false)
+
+  const planLimit = PLAN_LIMITS[profile?.plan] ?? PLAN_LIMITS.starter
+  const atLimit = productos.length >= planLimit
 
   useEffect(() => {
     Promise.all([loadProductos(), loadImportaciones()]).then(([prods, imps]) => {
@@ -849,6 +856,10 @@ export default function CatalogoPanel({ onNavigate }) {
   )
 
   const handleNuevo = async (data) => {
+    if (atLimit) {
+      showToast(`Límite de ${planLimit} productos alcanzado (plan Starter).`, 'error')
+      return
+    }
     await addProducto(data)
     await refresh()
     setShowNuevo(false)
@@ -901,9 +912,17 @@ export default function CatalogoPanel({ onNavigate }) {
             style={{ paddingLeft: 34 }}
           />
         </div>
-        <button className="btn-sm primary" onClick={() => setShowNuevo(v => !v)}>
-          {showNuevo ? '× Cancelar' : '+ Nuevo producto'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {planLimit < Infinity && (
+            <span style={{ fontSize: 12, color: atLimit ? 'var(--neg)' : 'var(--ink-mute)', fontWeight: 600 }}>
+              {productos.length}/{planLimit}
+            </span>
+          )}
+          <button className="btn-sm primary" onClick={() => !atLimit && setShowNuevo(v => !v)} disabled={atLimit && !showNuevo}
+            title={atLimit ? `Límite del plan Starter: ${planLimit} productos` : undefined}>
+            {showNuevo ? '× Cancelar' : '+ Nuevo producto'}
+          </button>
+        </div>
       </div>
 
       {showNuevo && (

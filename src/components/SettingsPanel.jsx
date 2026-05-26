@@ -178,7 +178,7 @@ export default function SettingsPanel({ profile }) {
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">Tu cuenta</div>
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
               <div>
                 <div style={{ fontSize: 11, color: 'var(--ink-mute)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>Nombre</div>
                 <div style={{ fontWeight: 600 }}>{profile.nombre}</div>
@@ -193,6 +193,19 @@ export default function SettingsPanel({ profile }) {
                     border: '1px solid var(--line)',
                   }}>
                     {profile.role}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--ink-mute)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>Plan</div>
+                <div>
+                  <span style={{
+                    fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 99,
+                    background: profile.plan === 'pro' ? '#fef3c7' : 'var(--bg-alt)',
+                    color: profile.plan === 'pro' ? '#b45309' : 'var(--ink-soft)',
+                    border: '1px solid var(--line)',
+                  }}>
+                    {profile.plan === 'pro' ? '⚡ Pro' : 'Starter'}
                   </span>
                 </div>
               </div>
