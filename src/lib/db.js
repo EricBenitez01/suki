@@ -317,3 +317,32 @@ export async function importarTodo(file) {
     if (error) throw error
   }
 }
+
+// ─── Team management (admin only) ─────────────────────────────────────────────
+export async function loadOrgMembers() {
+  const ctx = await getCtx()
+  if (!ctx) return []
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, nombre, role, status, plan, created_at')
+    .eq('org_id', ctx.orgId)
+    .order('created_at', { ascending: true })
+  if (error) { console.error(error); return [] }
+  return data || []
+}
+
+export async function setMemberStatus(memberId, status) {
+  const { error } = await supabase
+    .from('profiles')
+    .update({ status })
+    .eq('id', memberId)
+  if (error) throw error
+}
+
+export async function removeMember(memberId) {
+  const { error } = await supabase
+    .from('profiles')
+    .delete()
+    .eq('id', memberId)
+  if (error) throw error
+}

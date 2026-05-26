@@ -1,7 +1,97 @@
 import { useState, useEffect } from 'react'
-import { getStats, exportarTodo, importarTodo, exportarCSVContador } from '../lib/db.js'
+import { getStats, exportarTodo, importarTodo, exportarCSVContador, loadOrgMembers, setMemberStatus, removeMember } from '../lib/db.js'
 import { getMeliConnection, clearMeliConnection, getCachedItems } from '../lib/meli.js'
 import { fmtARS } from '../lib/calculations.js'
+
+const STATUS_LABELS = { active: 'Activo', pending: 'Pendiente', suspended: 'Suspendido' }
+const STATUS_COLORS = { active: 'var(--pos)', pending: 'var(--warn)', suspended: 'var(--neg)' }
+
+function TeamSection({ currentUserId }) {
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(null)
+  const [msg, setMsg] = useState(null)
+
+  const flash = (text, type = 'ok') => { setMsg({ text, type }); setTimeout(() => setMsg(null), 3000) }
+
+  useEffect(() => {
+    loadOrgMembers().then(m => { setMembers(m); setLoading(false) })
+  }, [])
+
+  const handleStatus = async (id, status) => {
+    setBusy(id)
+    try {
+      await setMemberStatus(id, status)
+      setMembers(ms => ms.map(m => m.id === id ? { ...m, status } : m))
+      flash(`Estado actualizado a ${STATUS_LABELS[status]}.`)
+    } catch (e) {
+      flash(`Error: ${e.message}`, 'err')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleRemove = async (id, nombre) => {
+    if (!window.confirm(`¿Eliminar a ${nombre} del equipo? Esta acción no se puede deshacer.`)) return
+    setBusy(id)
+    try {
+      await removeMember(id)
+      setMembers(ms => ms.filter(m => m.id !== id))
+      flash('Miembro eliminado.')
+    } catch (e) {
+      flash(`Error: ${e.message}`, 'err')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card-header">Equipo</div>
+      <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {msg && <div className={`settings-msg ${msg.type}`}>{msg.text}</div>}
+        {loading && <p style={{ fontSize: 13, color: 'var(--ink-mute)' }}>Cargando…</p>}
+        {!loading && members.map(m => (
+          <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: STATUS_COLORS[m.status] ?? 'var(--ink-mute)', flexShrink: 0, display: 'inline-block' }} />
+            <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{m.nombre}</span>
+            <span style={{ fontSize: 11, color: 'var(--ink-mute)', fontFamily: 'var(--font-mono)' }}>{m.role}</span>
+            <span style={{ fontSize: 11, color: STATUS_COLORS[m.status], fontWeight: 700 }}>{STATUS_LABELS[m.status]}</span>
+            {m.id !== currentUserId && (
+              <>
+                {m.status === 'pending' && (
+                  <button className="btn-sm primary" style={{ padding: '2px 8px', fontSize: 11 }}
+                    disabled={busy === m.id} onClick={() => handleStatus(m.id, 'active')}>
+                    Activar
+                  </button>
+                )}
+                {m.status === 'active' && (
+                  <button className="btn-sm" style={{ padding: '2px 8px', fontSize: 11 }}
+                    disabled={busy === m.id} onClick={() => handleStatus(m.id, 'suspended')}>
+                    Suspender
+                  </button>
+                )}
+                {m.status === 'suspended' && (
+                  <button className="btn-sm primary" style={{ padding: '2px 8px', fontSize: 11 }}
+                    disabled={busy === m.id} onClick={() => handleStatus(m.id, 'active')}>
+                    Reactivar
+                  </button>
+                )}
+                <button className="btn-sm danger" style={{ padding: '2px 8px', fontSize: 11 }}
+                  disabled={busy === m.id} onClick={() => handleRemove(m.id, m.nombre)}>
+                  ✕
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+        {!loading && members.length === 0 && (
+          <p style={{ fontSize: 13, color: 'var(--ink-mute)' }}>Sin miembros en el equipo todavía.</p>
+        )}
+      </div>
+    </div>
+  )
+}
 
 const GF_KEY = 'suki_gastos_fijos'
 function loadGastosFijos() { try { return JSON.parse(localStorage.getItem(GF_KEY)) || [] } catch { return [] } }
@@ -229,6 +319,8 @@ export default function SettingsPanel({ profile }) {
           </div>
         </div>
       )}
+
+      {profile?.role === 'admin' && <TeamSection currentUserId={profile.id} />}
 
       <GastosFijosSection />
 
