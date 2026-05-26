@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
 import { getStats, exportarTodo, importarTodo, exportarCSVContador, loadOrgMembers, setMemberStatus, removeMember } from '../lib/db.js'
 import { getMeliConnection, clearMeliConnection, getCachedItems } from '../lib/meli.js'
+import { getStockThreshold } from './InicioPanel.jsx'
 import { fmtARS } from '../lib/calculations.js'
+
+const STOCK_THRESHOLD_KEY = 'suki_stock_threshold'
 
 const STATUS_LABELS = { active: 'Activo', pending: 'Pendiente', suspended: 'Suspendido' }
 const STATUS_COLORS = { active: 'var(--pos)', pending: 'var(--warn)', suspended: 'var(--neg)' }
@@ -179,6 +182,7 @@ export default function SettingsPanel({ profile }) {
   const [msg, setMsg] = useState(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [meliConn, setMeliConn] = useState(getMeliConnection)
+  const [stockThreshold, setStockThreshold] = useState(getStockThreshold)
 
   useEffect(() => {
     getStats().then(setStats)
@@ -247,6 +251,23 @@ export default function SettingsPanel({ profile }) {
                 <p className="form-hint">Caché: {c.items?.length ?? 0} publicaciones · última sync {new Date(c.synced_at).toLocaleString('es-AR')}</p>
               ) : null })()}
               <p className="form-hint" style={{ color: 'var(--ink-mute)' }}>Acceso de solo lectura — Suki no modifica tus publicaciones.</p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <label style={{ fontSize: 13, color: 'var(--ink-mute)', flexShrink: 0 }}>Alerta stock bajo:</label>
+                <input
+                  type="number" min={1} max={999}
+                  className="form-input mono"
+                  style={{ width: 72, fontSize: 13, padding: '4px 8px' }}
+                  value={stockThreshold}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10)
+                    if (!isNaN(v) && v > 0) {
+                      setStockThreshold(v)
+                      localStorage.setItem(STOCK_THRESHOLD_KEY, String(v))
+                    }
+                  }}
+                />
+                <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>unidades</span>
+              </div>
               <button className="btn-sm danger" style={{ alignSelf: 'flex-start' }} onClick={() => { clearMeliConnection(); setMeliConn(null) }}>
                 Desconectar ML
               </button>

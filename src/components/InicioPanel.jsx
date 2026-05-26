@@ -64,6 +64,61 @@ function SetupStep({ done, label, sub, cta, onCta, disabled }) {
   )
 }
 
+const STOCK_THRESHOLD_KEY = 'suki_stock_threshold'
+export function getStockThreshold() {
+  try { return parseInt(localStorage.getItem(STOCK_THRESHOLD_KEY) || '5', 10) } catch { return 5 }
+}
+
+function StockAlertBanner({ onNavigate }) {
+  const [alerts, setAlerts] = useState([])
+  const [dismissed, setDismissed] = useState(false)
+
+  useEffect(() => {
+    const threshold = getStockThreshold()
+    const cache = getCachedItems()
+    if (!cache?.items?.length) return
+    const low = cache.items.filter(item => (item.available_quantity ?? Infinity) < threshold)
+    setAlerts(low)
+  }, [])
+
+  if (dismissed || alerts.length === 0) return null
+
+  return (
+    <div style={{
+      maxWidth: 560, margin: '0 auto 20px', width: '100%',
+      background: 'var(--warn-bg, #fff8e1)', border: '1px solid var(--warn, #f59e0b)',
+      borderRadius: 'var(--radius)', padding: '12px 16px',
+      display: 'flex', gap: 12, alignItems: 'flex-start',
+    }}>
+      <span style={{ fontSize: 20, lineHeight: 1, flexShrink: 0 }}>⚠️</span>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>
+          {alerts.length} publicación{alerts.length !== 1 ? 'es' : ''} con stock bajo
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {alerts.slice(0, 5).map(item => (
+            <div key={item.id} style={{ fontSize: 12, color: 'var(--ink-mute)', display: 'flex', gap: 8 }}>
+              <span style={{ fontWeight: 600, color: 'var(--neg)', fontFamily: 'var(--font-mono)' }}>
+                {item.available_quantity ?? 0}u
+              </span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {item.title}
+              </span>
+            </div>
+          ))}
+          {alerts.length > 5 && (
+            <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>y {alerts.length - 5} más…</div>
+          )}
+        </div>
+        <button className="btn-sm" style={{ marginTop: 8, fontSize: 12 }} onClick={() => onNavigate('meli')}>
+          Ver en ML Publicaciones →
+        </button>
+      </div>
+      <button onClick={() => setDismissed(true)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-mute)', fontSize: 16, padding: 0, flexShrink: 0 }}>✕</button>
+    </div>
+  )
+}
+
 export default function InicioPanel({ onNavigate, tcRates, isDark }) {
   const [productos, setProductos] = useState([])
   const [loadingProds, setLoadingProds] = useState(true)
@@ -105,6 +160,8 @@ export default function InicioPanel({ onNavigate, tcRates, isDark }) {
           </div>
         )}
       </div>
+
+      <StockAlertBanner onNavigate={onNavigate} />
 
       {/* Setup guide */}
       <div style={{ maxWidth: 560, margin: '0 auto 32px', width: '100%' }}>
