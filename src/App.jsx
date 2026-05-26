@@ -16,6 +16,8 @@ import MLPublicacionesPanel from './components/MLPublicacionesPanel.jsx'
 import DashboardSaludPanel from './components/DashboardSaludPanel.jsx'
 import PLMensualPanel from './components/PLMensualPanel.jsx'
 import LoginPage from './components/LoginPage.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
+import PendingActivation from './components/PendingActivation.jsx'
 import { calcularComparativa, DEFAULTS } from './lib/calculations.js'
 import { saveSimulacion, addProducto } from './lib/db.js'
 import { saveMeliConnection } from './lib/meli.js'
@@ -163,6 +165,7 @@ function AppInner() {
   }
 
   if (!session) return <LoginPage />
+  if (profile && profile.status === 'pending') return <PendingActivation />
 
   return (
     <div className="app-shell">
@@ -180,14 +183,16 @@ function AppInner() {
         <main className="app-content">
 
           {view === 'inicio' && (
-            <InicioPanel onNavigate={setView} tcRates={tcRates} isDark={isDark} />
+            <ErrorBoundary label="Inicio">
+              <InicioPanel onNavigate={setView} tcRates={tcRates} isDark={isDark} />
+            </ErrorBoundary>
           )}
 
-          {view === 'dashboard' && <DashboardSaludPanel onNavigate={setView} />}
-          {view === 'plmensual' && <PLMensualPanel onNavigate={setView} />}
+          {view === 'dashboard' && <ErrorBoundary label="Dashboard de Salud"><DashboardSaludPanel onNavigate={setView} /></ErrorBoundary>}
+          {view === 'plmensual' && <ErrorBoundary label="P&L Mensual"><PLMensualPanel onNavigate={setView} /></ErrorBoundary>}
 
           {view === 'cotizador' && (
-            <>
+            <ErrorBoundary label="Cotizador">
               <div className="page-header">
                 <div>
                   <h1 className="page-title">Cotizador de flete</h1>
@@ -202,11 +207,11 @@ function AppInner() {
                   <ResultsPanel results={results} inputs={values} producto={values.producto} onSave={() => results && setShowModal(true)} savedFlash={savedFlash} />
                 </div>
               </div>
-            </>
+            </ErrorBoundary>
           )}
 
           {view === 'pricing' && (
-            <>
+            <ErrorBoundary label="Pricing ML">
               <div className="page-header">
                 <div>
                   <h1 className="page-title">Pricing ML</h1>
@@ -219,14 +224,14 @@ function AppInner() {
               <div style={{ maxWidth: 900 }}>
                 <PricingPanel aereo={results?.aereo} maritimo={results?.maritimo} />
               </div>
-            </>
+            </ErrorBoundary>
           )}
 
-          {view === 'catalogo' && <CatalogoPanel onNavigate={setView} />}
-          {view === 'importaciones' && <ImportacionesPanel />}
-          {view === 'meli' && <MLPublicacionesPanel />}
-          {view === 'historial' && <HistorialPanel onRestore={handleRestore} />}
-          {view === 'ajustes' && <SettingsPanel profile={profile} />}
+          {view === 'catalogo' && <ErrorBoundary label="Catálogo"><CatalogoPanel onNavigate={setView} /></ErrorBoundary>}
+          {view === 'importaciones' && <ErrorBoundary label="Importaciones"><ImportacionesPanel /></ErrorBoundary>}
+          {view === 'meli' && <ErrorBoundary label="ML Publicaciones"><MLPublicacionesPanel /></ErrorBoundary>}
+          {view === 'historial' && <ErrorBoundary label="Historial"><HistorialPanel onRestore={handleRestore} /></ErrorBoundary>}
+          {view === 'ajustes' && <ErrorBoundary label="Ajustes"><SettingsPanel profile={profile} /></ErrorBoundary>}
 
         </main>
       </div>

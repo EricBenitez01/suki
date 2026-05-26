@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getStats, exportarTodo, importarTodo } from '../lib/db.js'
+import { getStats, exportarTodo, importarTodo, exportarCSVContador } from '../lib/db.js'
 import { getMeliConnection, clearMeliConnection, getCachedItems } from '../lib/meli.js'
 import { fmtARS } from '../lib/calculations.js'
 
@@ -105,6 +105,15 @@ export default function SettingsPanel({ profile }) {
       flash('Backup descargado correctamente.')
     } catch {
       flash('Error al exportar.', 'err')
+    }
+  }
+
+  const handleExportCSV = async () => {
+    try {
+      await exportarCSVContador()
+      flash('CSV para contador descargado.')
+    } catch {
+      flash('Error al exportar CSV.', 'err')
     }
   }
 
@@ -236,6 +245,13 @@ export default function SettingsPanel({ profile }) {
               📤 Exportar todo
             </button>
             <p className="form-hint">Descarga un JSON con todas tus simulaciones, importaciones y productos.</p>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button className="btn-sm" style={{ alignSelf: 'flex-start' }} onClick={handleExportCSV}>
+              📊 Exportar CSV para contador
+            </button>
+            <p className="form-hint">Planilla con todos tus productos: costo, precio ML y margen. Compatible con Excel.</p>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

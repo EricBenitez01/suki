@@ -41,7 +41,7 @@ export default function LoginPage() {
         if (!nombre.trim()) throw new Error('El nombre es requerido.')
         const { error } = await signUp(email, password, nombre.trim(), orgCode.trim() || null)
         if (error) throw error
-        setConfirmMsg('Revisá tu email para confirmar la cuenta.')
+        setConfirmMsg('Revisá tu email para confirmar la cuenta. Una vez confirmada, te avisamos cuando la activemos.')
       }
     } catch (err) {
       setError(translateError(err.message))
