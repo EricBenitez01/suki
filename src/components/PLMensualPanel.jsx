@@ -98,7 +98,7 @@ export default function PLMensualPanel({ onNavigate }) {
     setAdsManualInput(adsManualMap[`${year}-${month}`] != null ? String(adsManualMap[`${year}-${month}`]) : '')
   }, [year, month]) // eslint-disable-line
 
-  const isFuture = year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth())
+  const isFuture = year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth())
 
   const prevMonth = () => {
     if (month === 0) { setYear(y => y - 1); setMonth(11) }

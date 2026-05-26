@@ -16,14 +16,15 @@ test.describe('Cotizador de flete', () => {
   })
 
   test('renderiza el formulario con todos los campos requeridos', async ({ page }) => {
-    await expect(page.locator('input[placeholder*="FOB"], label:has-text("FOB")')).toBeVisible()
-    await expect(page.locator('label:has-text("Unidades")')).toBeVisible()
-    await expect(page.locator('label:has-text("Peso")')).toBeVisible()
+    // Dos labels FOB existen — usar first()
+    await expect(page.locator('label:has-text("FOB")').first()).toBeVisible()
+    await expect(page.locator('label:has-text("Unidades")').first()).toBeVisible()
+    await expect(page.locator('label:has-text("Peso")').first()).toBeVisible()
   })
 
   test('no muestra resultados con campos vacíos', async ({ page }) => {
-    // Sin inputs, el panel de resultados no muestra comparativa
-    await expect(page.locator('text=/Flete aéreo|Flete marítimo|Costo landed/i')).not.toBeVisible()
+    // Sin inputs, las mode-cards (resultados específicos) no están presentes
+    await expect(page.locator('.mode-card')).toHaveCount(0)
   })
 
   test('calcula y muestra resultados al completar los campos requeridos', async ({ page }) => {
@@ -55,32 +56,33 @@ test.describe('Cotizador de flete', () => {
 
   test('el botón Guardar abre el modal de guardado', async ({ page }) => {
     await fillCotizador(page)
-    const saveBtn = page.locator('button:has-text("Guardar"), button:has-text("guardar")').first()
+    // Esperar a que aparezcan las mode-cards (resultados calculados)
+    await expect(page.locator('.mode-card').first()).toBeVisible({ timeout: 8_000 })
+    const saveBtn = page.locator('button:has-text("Guardar simulación")').first()
     await expect(saveBtn).toBeVisible({ timeout: 5_000 })
     await saveBtn.click()
-    await expect(page.locator('.modal-box, .modal-overlay')).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.modal-overlay')).toBeVisible({ timeout: 5_000 })
   })
 
   test('el modal de guardar acepta nombre y cancela sin guardar', async ({ page }) => {
     await fillCotizador(page)
-    await page.locator('button:has-text("Guardar")').first().click()
+    await expect(page.locator('.mode-card').first()).toBeVisible({ timeout: 8_000 })
+    await page.locator('button:has-text("Guardar simulación")').first().click()
     const modal = page.locator('.modal-box')
     await expect(modal).toBeVisible()
-    // Escribir nombre
     await modal.locator('input').first().fill('Test Simulación E2E')
-    // Cancelar
     await modal.locator('button:has-text("Cancelar")').click()
     await expect(modal).not.toBeVisible()
   })
 
   test('guardar simulación muestra toast de éxito', async ({ page }) => {
     await fillCotizador(page)
-    await page.locator('button:has-text("Guardar")').first().click()
+    await expect(page.locator('.mode-card').first()).toBeVisible({ timeout: 8_000 })
+    await page.locator('button:has-text("Guardar simulación")').first().click()
     const modal = page.locator('.modal-box')
     await expect(modal).toBeVisible()
     await modal.locator('input').first().fill('Test E2E ' + Date.now())
-    await modal.locator('button:has-text("Guardar")').last().click()
-    // Toast de éxito
+    await modal.locator('button:has-text("Guardar simulación")').click()
     await expect(page.locator('text=/guardada|simulación|✓/i').first()).toBeVisible({ timeout: 8_000 })
   })
 
@@ -94,26 +96,23 @@ test.describe('Cotizador de flete', () => {
 })
 
 async function fillCotizador(page) {
-  const inputs = page.locator('.sidebar-sticky input[type="number"], .sidebar-sticky input[type="text"]')
-  const count = await inputs.count()
-  // Llenar FOB (primer campo numérico), unidades, peso, di
-  const fobLabel = page.locator('label:has-text("FOB")').first()
-  if (await fobLabel.isVisible()) {
-    const fobInput = fobLabel.locator('..').locator('input').first()
-    await fobInput.fill('2000')
-  }
-  const unidadesLabel = page.locator('label:has-text("Unidades")').first()
-  if (await unidadesLabel.isVisible()) {
-    await unidadesLabel.locator('..').locator('input').first().fill('50')
-  }
-  const pesoLabel = page.locator('label:has-text("Peso")').first()
-  if (await pesoLabel.isVisible()) {
-    await pesoLabel.locator('..').locator('input').first().fill('30')
-  }
-  const diLabel = page.locator('label:has-text("DI"), label:has-text("Arancel")').first()
-  if (await diLabel.isVisible()) {
-    await diLabel.locator('..').locator('input').first().fill('35')
-  }
-  // Pequeña pausa para que calcule
-  await page.waitForTimeout(500)
+  const sidebar = page.locator('.sidebar-sticky')
+
+  // Fill each field sequentially with a pause between fills.
+  // App.jsx's handleChange captures `values` via closure; we must let
+  // React commit each setState before the next fill so the closure is fresh.
+  await sidebar.locator('div.form-group').filter({ hasText: 'Unidades' }).first().locator('input').first().fill('50')
+  await page.waitForTimeout(120)
+
+  await sidebar.locator('div.form-group').filter({ hasText: 'FOB total' }).first().locator('input').first().fill('2000')
+  await page.waitForTimeout(120)
+
+  await sidebar.locator('div.form-group').filter({ hasText: 'Peso bruto' }).first().locator('input').first().fill('30')
+  await page.waitForTimeout(120)
+
+  // 'DI %' is unique — avoids matching 'Dimensiones' which also contains 'di' (case-insensitive)
+  await sidebar.locator('div.form-group').filter({ hasText: 'DI %' }).first().locator('input').first().fill('35')
+
+  // Wait for React useMemo to produce results and render .mode-card
+  await page.waitForTimeout(600)
 }

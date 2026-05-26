@@ -1,4 +1,19 @@
 import { defineConfig, devices } from '@playwright/test'
+import { readFileSync } from 'fs'
+
+// Load .env.test without dotenv dependency
+try {
+  const lines = readFileSync('.env.test', 'utf8').split('\n')
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const eq = trimmed.indexOf('=')
+    if (eq < 1) continue
+    const key = trimmed.slice(0, eq).trim()
+    const val = trimmed.slice(eq + 1).trim()
+    if (key && !(key in process.env)) process.env[key] = val
+  }
+} catch { /* no .env.test — skip */ }
 
 export default defineConfig({
   testDir: './tests/e2e',

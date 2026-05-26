@@ -14,7 +14,13 @@ test.describe('Pricing ML', () => {
   })
 
   test('muestra tabla de escenarios de margen', async ({ page }) => {
-    // La tabla de escenarios está siempre visible (no requiere costo)
+    // La tabla de punto de equilibrio requiere costo — ingresar uno primero
+    // El input de costo rápido tiene placeholder "Ej: 140000"
+    const costoInput = page.locator('input[placeholder*="140000"], input[placeholder*="osto"]').first()
+    if (await costoInput.isVisible()) {
+      await costoInput.fill('50000')
+      await page.waitForTimeout(400)
+    }
     await expect(page.locator('text=/10%|15%|20%|25%|30%/').first()).toBeVisible({ timeout: 5_000 })
   })
 

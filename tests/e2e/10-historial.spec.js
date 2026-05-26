@@ -9,7 +9,7 @@ test.describe('Historial de simulaciones', () => {
   })
 
   test('renderiza el panel de historial', async ({ page }) => {
-    await expect(page.locator('main, .app-shell')).toBeVisible()
+    await expect(page.locator('main')).toBeVisible()
     // O hay simulaciones o el estado vacío
     const hasGrid = await page.locator('.sim-grid, .sim-card').count() > 0
     const hasEmpty = await page.locator('text=/Sin simulaciones|historial vacío/i').isVisible()

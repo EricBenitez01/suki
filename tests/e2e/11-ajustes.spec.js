@@ -10,7 +10,7 @@ test.describe('Ajustes', () => {
   })
 
   test('renderiza el panel de ajustes', async ({ page }) => {
-    await expect(page.locator('main, .app-shell')).toBeVisible()
+    await expect(page.locator('main')).toBeVisible()
   })
 
   test('muestra la sección de MercadoLibre', async ({ page }) => {
