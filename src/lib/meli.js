@@ -75,9 +75,11 @@ export async function fetchItemsDetail(ids, token) {
   const items = []
   for (let i = 0; i < ids.length; i += 20) {
     const chunk = ids.slice(i, i + 20)
-    const data = await meliGet(`/items?ids=${chunk.join(',')}`, token)
+    // /items?ids= quedó deprecado (oct 2026). En /items/bulk "code" pasa a ser "status_code"
+    const data = await meliGet(`/items/bulk?ids=${chunk.join(',')}`, token)
     for (const entry of data) {
-      if (entry.code === 200 && entry.body) items.push(entry.body)
+      const status = entry.status_code ?? entry.code
+      if (status === 200 && entry.body) items.push(entry.body)
     }
   }
   return items
