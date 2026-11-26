@@ -1,0 +1,69 @@
+# Cazador de productos — implementación
+
+Complementa a [PLAN.md](PLAN.md). Describe lo que está construido, cómo se configura y cómo se prueba.
+
+## Mapa del código
+
+| Capa | Dónde | Qué hace |
+|---|---|---|
+| Motor (puro, compartido) | `src/lib/pricing-ml.js` | `margenML` (fórmula de la planilla de pricing), `precioObjetivo` |
+| | `src/lib/cazador/costos.js` | Costeo courier/marítimo con `calcularComparativa`, separando costo neto (créditos fiscales) y desembolso |
+| | `src/lib/cazador/precios.js`, `demanda.js` | Distribución de precios de comparables; ventas por mes en rango con confianza y fuentes |
+| | `src/lib/cazador/simulacion.js` | Capital, meses para vender, ROI, equilibrio, sensibilidad al TC |
+| | `src/lib/cazador/reglas.js`, `puntaje.js` | Reglas duras (excluir/marcar) y puntaje ponderado explicado |
+| | `src/lib/cazador/pipeline.js`, `entrada.js` | Pipeline completo; conversión desde filas de la base |
+| | `src/lib/cazador/aprendizaje.js` | Real contra simulado, recalibración de cuota y pesos, informes |
+| | `src/lib/cazador/importar.js` | Importador CSV de la planilla de búsqueda |
+| | `src/lib/cazador/planes.js` | Límites por plan |
+| Servidor | `server/http.js`, `cifrado.js`, `supabase.js` | Errores, cookies, AES-256-GCM, validación del JWT |
+| | `server/meli.js` | Cliente de ML con tokens cifrados por org, lista blanca de rutas y renovación |
+| | `server/cazador/*` | IA (extracción y evaluación), enriquecimiento con ML, barridos, datos |
+| | `server/handlers/*` | Handlers testeables de `/api` |
+| API (Vercel) | `api/meli-proxy.js`, `api/meli-cuenta.js`, `api/meli-callback.js` | ML con la sesión de Supabase |
+| | `api/cazador/[accion].js` | `ingresar`, `extraer`, `enriquecer`, `evaluar`, `estado-ia`, `barrido-correr`, `seguimiento`, `tick` |
+| Interfaz | `src/components/cazador/*` | Tablero, tabla, ficha, barridos, aprendizaje, perfil y reglas, bienvenida |
+| Base | `supabase/migrations/2026112[6-9]_*.sql`, `20261130_*.sql` | Seguridad, tokens, modelo del Cazador, barridos, aprendizaje, planes |
+| Cron | `supabase/cron/cazador-tick.sql.example` | `pg_cron` + `pg_net` cada 5 minutos contra `/api/cazador/tick` |
+
+## Variables de entorno (Vercel)
+
+| Variable | Para qué |
+|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Ya existentes; el servidor también las usa |
+| `SUPABASE_SERVICE_ROLE_KEY` | Tablas del servidor (tokens, IA, cola). Nunca en el cliente |
+| `MELI_CLIENT_ID`, `MELI_CLIENT_SECRET` | Ya existentes (OAuth de ML) |
+| `MELI_TOKEN_KEY` | Clave de 32 bytes en base64 para cifrar los tokens de ML |
+| `ANTHROPIC_API_KEY` | Extracción (Claude Haiku 4.5) y evaluación (Claude Opus 5 por defecto) |
+| `CAZADOR_CRON_SECRET` | Secreto del header `x-cazador-cron` que manda el cron |
+| `APP_URL`, `MELI_REDIRECT_URI` | Opcionales: por defecto `https://suki-kyrax.vercel.app` |
+
+## Seguridad
+
+- Todo dato con `org_id` y RLS. Lo que escribe la app pasa por RLS con el JWT del usuario; lo que escribe el servidor usa la service role filtrando siempre por la org del usuario autenticado.
+- Historial de solo agregar: decisiones, observaciones, reglas y perfil (versionados).
+- Evaluaciones de IA, costos, cola y tokens: solo el servidor.
+- Tokens de ML cifrados (`meli_connections`), OAuth con `state` en cookie y tokens en cookie HttpOnly cifrada hasta que la app logueada los reclama.
+- Proxy de ML con lista blanca de rutas por método y validación de host.
+- El plan del perfil solo se cambia desde el servidor; el Cazador exige un plan que lo incluya.
+
+## IA y costos
+
+- Extracción: `claude-haiku-4-5`, salida JSON con esquema; las intervenciones (ENACOM, Seguridad Eléctrica, INAL, juguetes) se deducen en código, no las decide la IA.
+- Evaluación: modelo del perfil (por defecto `claude-opus-5`), pensamiento adaptativo, `fallbacks: "default"`, perfil y reglas en caché y caché por hash de la entrada.
+- Tope mensual: el menor entre el perfil y el plan. Cada llamada queda en `cazador_costos_ia`.
+
+## Tests
+
+```bash
+npm test
+```
+
+Los tests de base (RLS y migraciones) necesitan un Postgres donde se puedan crear bases:
+
+```bash
+PG_TEST_URL=postgres://postgres@localhost:54329/postgres npx vitest run
+```
+
+El test de la fórmula de margen contra filas reales lee `docs/privado.local/fixtures/planilla-pricing.json` (fuera de git); sin ese archivo se saltea.
+
+Sonda de la API de ML (solo lectura): `ML_TOKEN=... node scripts/cazador/sonda-ml.mjs`.

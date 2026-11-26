@@ -525,6 +525,14 @@ La UI es responsive pero no fue optimizada para mobile. Si hay demanda, consider
 
 ---
 
+## Cazador de productos
+
+Módulo para detectar, evaluar y decidir qué productos importar: barridos de otros mercados de ML, costeo con el motor de `calculations.js`, simulación de ventas en rango, evaluación con IA y aprendizaje con las ventas reales. Plan y arquitectura en [docs/cazador/PLAN.md](docs/cazador/PLAN.md); lo construido, variables de entorno y tests en [docs/cazador/IMPLEMENTACION.md](docs/cazador/IMPLEMENTACION.md).
+
+**Cambio importante en ML:** desde este módulo los tokens de Mercado Libre viven cifrados en el servidor (`meli_connections`). El navegador ya no guarda tokens y `/api/meli-proxy` exige la sesión de Supabase. Se eliminaron `meli-post` y `meli-refresh`.
+
+---
+
 ## Gotchas
 
 ### ML Orders API — endpoint correcto
