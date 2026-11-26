@@ -56,6 +56,13 @@ describe('filasDePlanilla', () => {
     expect(items[1].cotizacion.moq).toBe(1000)
   })
 
+  test('"original" o "final" no se confunden con INAL', () => {
+    const csv = 'Nombre,Recomendación\nX,"4. Descartar. Precio final muy alto, no es original"\nY,"4. Descartar. Requiere registro en INAL"'
+    const [x, y] = filasDePlanilla(csv).items
+    expect(x.decision.motivoCodigo).not.toBe('intervencion')
+    expect(y.decision.motivoCodigo).toBe('intervencion')
+  })
+
   test('prefiere "FOB ref. US$" sobre "Precio"', () => {
     const csv = 'Nombre,Precio,FOB ref. US$\nX,14.85,16.50'
     expect(filasDePlanilla(csv).items[0].cotizacion.escalones[0].fobUsd).toBe(16.5)

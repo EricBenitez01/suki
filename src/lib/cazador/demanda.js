@@ -53,7 +53,10 @@ export function demandaDeObservacion(o) {
 }
 
 // Cuota que puede capturar un vendedor nuevo, ajustada por el mercado
-export function cuotaCapturable({ competidores, posicionPrecio, pctInternacionales } = {}, base = { min: 0.05, base: 0.10, max: 0.15 }) {
+export const CUOTA_BASE = { min: 0.05, base: 0.10, max: 0.15 }
+
+// base: cuota de un vendedor nuevo (se recalibra con ventas reales, ver aprendizaje.js)
+export function cuotaCapturable({ competidores, posicionPrecio, pctInternacionales } = {}, base = CUOTA_BASE) {
   let f = 1
   const motivos = []
   if (competidores != null) {
@@ -83,7 +86,7 @@ export function estimarVentasMes(observaciones = [], mercado = {}) {
     base: mediana,
     max: Math.max(...usadas.map(x => x.d.max)),
   }
-  const cuota = cuotaCapturable(mercado)
+  const cuota = cuotaCapturable(mercado, mercado.cuotaBase || CUOTA_BASE)
   let confianza = usadas[0].d.confianza
   // Dos fuentes independientes que coinciden (±50%) suben un escalón la confianza
   if (usadas.length >= 2 && new Set(usadas.map(x => x.o.fuente)).size >= 2 && bases[bases.length - 1] <= bases[0] * 1.5) {

@@ -14,6 +14,7 @@ import { filaCotizacion, cambiosCandidato } from '../cazador/extraccion.js'
 import * as ml from '../cazador/ml.js'
 import { analizarDesdeFilas, reglasDeFilas } from '../../src/lib/cazador/entrada.js'
 import { supuestosEfectivos, MODELOS_EVALUACION } from '../../src/lib/cazador/perfil.js'
+import { seguimientoDesdeOrdenes } from '../../src/lib/cazador/aprendizaje.js'
 
 const MAX_ARCHIVO_BYTES = 8 * 1024 * 1024
 
@@ -195,6 +196,37 @@ async function correrBarrido({ body, usuario, datos, worker }) {
   return { run, aviso: 'El barrido quedó en cola: se procesa en los próximos minutos.' }
 }
 
+// Ventas reales del mes (órdenes pagas de ML) contra lo simulado, para los importados
+async function seguimiento({ body, usuario, datos, meli }) {
+  const mes = /^\d{4}-\d{2}$/.test(body?.mes || '') ? body.mes : new Date().toISOString().slice(0, 7)
+  const [anio, m] = mes.split('-').map(Number)
+  const desde = `${mes}-01T00:00:00.000-03:00`
+  const hasta = `${m === 12 ? anio + 1 : anio}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01T00:00:00.000-03:00`
+
+  const candidatos = await datos.candidatosEnSeguimiento()
+  if (!candidatos.length) return { filas: [], aviso: 'No hay candidatos importados en seguimiento' }
+  const productos = await datos.productos(candidatos.map(c => c.producto_id))
+  const simuladas = await datos.ventasSimuladas(candidatos.map(c => c.id))
+  const conItem = candidatos.map(c => ({
+    ...c,
+    ml_item_id: productos.find(p => p.id === c.producto_id)?.ml_item_id ?? null,
+    ventas_base: simuladas.find(s => s.candidato_id === c.id)?.ventas_base ?? null,
+  }))
+
+  const estado = await meli.estado(usuario.orgId)
+  if (!estado.connected) throw new HttpError(409, 'Conectá Mercado Libre para traer las ventas', { code: 'ml_no_conectado' })
+  const ordenes = []
+  for (let offset = 0; offset < 1000; offset += 50) {
+    const data = await ml.get(meli, usuario.orgId, `/orders/search?seller=${estado.user_id}&order.status=paid&order.date_closed.from=${encodeURIComponent(desde)}&order.date_closed.to=${encodeURIComponent(hasta)}&sort=date_desc&limit=50&offset=${offset}`)
+    ordenes.push(...(data?.results || []))
+    if (offset + 50 >= (data?.paging?.total || 0)) break
+  }
+  const filas = seguimientoDesdeOrdenes({ candidatos: conItem, ordenes, mes: `${mes}-01` })
+  await datos.guardarSeguimiento(filas)
+  const sinPublicacion = conItem.filter(c => !c.ml_item_id).length
+  return { filas, ordenes: ordenes.length, aviso: sinPublicacion ? `${sinPublicacion} importados todavía no tienen la publicación de ML vinculada en el catálogo` : null }
+}
+
 async function estadoIA({ datos, usuario }) {
   const perfil = await datos.perfilVigente()
   const s = supuestosEfectivos(perfil)
@@ -208,6 +240,7 @@ const ACCIONES = {
   evaluar: { metodo: 'POST', escribe: true, fn: evaluar },
   'estado-ia': { metodo: 'GET', escribe: false, fn: estadoIA },
   'barrido-correr': { metodo: 'POST', escribe: true, fn: correrBarrido },
+  seguimiento: { metodo: 'POST', escribe: true, fn: seguimiento },
 }
 
 export function handlerCazador(deps = {}) {

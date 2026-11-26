@@ -91,6 +91,7 @@ export async function decidir({ candidato, decision, motivoCodigo, motivoTexto, 
   const fila = ok(await supabase.from('cazador_decisiones').insert({
     org_id: org, candidato_id: candidato.id, decision, motivo_codigo: motivoCodigo || 'otro', motivo_texto: motivoTexto || null,
     cantidad_prueba: cantidadPrueba || null, score_al_decidir: candidato.score_total ?? null, recomendacion_ia: recomendacionIa ?? null,
+    criterios: candidato.analisis?.puntaje?.criterios?.map(c => ({ clave: c.clave, valor: c.valor })) ?? null,
     origen, decidido_por: userId,
   }).select().single())
   await actualizarCandidato(candidato.id, { estado: ESTADO_POR_DECISION[decision], etapa: candidato.etapa === 'seguimiento' ? 'seguimiento' : 'decision' })
@@ -235,4 +236,17 @@ export async function listarAlertas() {
 
 export async function marcarAlerta(id, estado = 'leida') {
   ok(await supabase.from('cazador_alertas').update({ estado }).eq('id', id))
+}
+
+// ── aprendizaje ─────────────────────────────────────────────────────────────
+export async function listarSeguimiento() {
+  return ok(await supabase.from('cazador_seguimiento').select('*, candidato:cazador_candidatos(titulo)').order('mes', { ascending: false }).limit(500)) || []
+}
+
+export async function listarDecisiones() {
+  return ok(await supabase.from('cazador_decisiones').select('candidato_id, decision, motivo_codigo, criterios, created_at').order('created_at', { ascending: false }).limit(2000)) || []
+}
+
+export async function listarCandidatosResumen() {
+  return ok(await supabase.from('cazador_candidatos').select('id, titulo, domain_id, rol_cuenta, familia_id, site_origen, origen_ingreso, analisis').limit(2000)) || []
 }

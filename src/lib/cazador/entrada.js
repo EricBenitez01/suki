@@ -106,7 +106,7 @@ export function analizarDesdeFilas({ candidato, cotizacion, observaciones, perfi
       ivaPct: ivaVenta,
       ...venta,
     },
-    perfil: { tc: tc ?? s.tc, tipoTc: s.tipoTc, capitalDisponibleARS: s.capitalDisponibleARS, excluirMarcas: s.excluirMarcas },
+    perfil: { tc: tc ?? s.tc, tipoTc: s.tipoTc, capitalDisponibleARS: s.capitalDisponibleARS, excluirMarcas: s.excluirMarcas, cuotaBase: s.cuotaBase },
     reglas: reglasDeFilas(reglas),
     pesos: pesosDeFilas(reglas),
   })

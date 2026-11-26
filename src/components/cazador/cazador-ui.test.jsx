@@ -7,6 +7,7 @@ import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
 import CazadorPanel from './CazadorPanel.jsx'
 import PerfilReglas from './PerfilReglas.jsx'
 import BarridosPanel from './BarridosPanel.jsx'
+import AprendizajePanel from './AprendizajePanel.jsx'
 import { Ficha, Cotizacion, Mercado, Analisis, EvaluacionIA, Decision } from './CandidatoDetalle.jsx'
 
 const con = el => renderToString(<ToastProvider>{el}</ToastProvider>)
@@ -59,5 +60,6 @@ describe('interfaz del Cazador', () => {
     const barridos = con(<BarridosPanel />)
     expect(barridos).toContain('Correr un barrido ahora')
     expect(barridos).toContain('Brasil')
+    expect(con(<AprendizajePanel />)).toContain('Ventas reales contra simuladas')
   })
 })

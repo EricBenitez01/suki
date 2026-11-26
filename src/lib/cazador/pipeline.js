@@ -43,6 +43,7 @@ export function analizarCandidato({
     competidores: mercado.nConVentas || null,
     posicionPrecio: posicionPrecio(precio, mercado),
     pctInternacionales: mercado.pctInternacionales,
+    cuotaBase: perfil.cuotaBase,
   })
 
   const simulacion = costeo.ok && precio > 0

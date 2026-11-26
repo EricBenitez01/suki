@@ -232,6 +232,29 @@ describe('/api/cazador', () => {
     expect(actualizaciones[0]).toMatchObject({ etapa: 'origen', peso_kg: 1.6, intervenciones: [] })
   })
 
+  test('seguimiento: trae las órdenes pagas del mes y guarda real contra simulado', async () => {
+    const guardadas = []
+    const datos = {
+      candidatosEnSeguimiento: async () => [{ id: 5, producto_id: 70 }],
+      productos: async () => [{ id: 70, ml_item_id: 'MLA555' }],
+      ventasSimuladas: async () => [{ candidato_id: 5, ventas_base: 20 }],
+      guardarSeguimiento: async f => { guardadas.push(...f) },
+    }
+    const meli = {
+      estado: async () => ({ connected: true, user_id: '123' }),
+      request: vi.fn(async () => ({ status: 200, data: { paging: { total: 1 }, results: [{ order_items: [{ item: { id: 'MLA555' }, quantity: 25, unit_price: 1000 }] }] } })),
+    }
+    const res = fakeRes()
+    await handlerCazador({ usuario: usuario('admin'), datos: () => datos, meli: () => meli, ia: () => ({}) })(
+      { method: 'POST', query: { accion: 'seguimiento' }, body: { mes: '2026-10' } }, res)
+    expect(res.statusCode).toBe(200)
+    const path = meli.request.mock.calls[0][2]
+    expect(path).toContain('seller=123')
+    expect(decodeURIComponent(path)).toContain('order.date_closed.from=2026-10-01T00:00:00.000-03:00')
+    expect(decodeURIComponent(path)).toContain('order.date_closed.to=2026-11-01T00:00:00.000-03:00')
+    expect(guardadas[0]).toMatchObject({ candidato_id: 5, mes: '2026-10-01', unidades_reales: 25, desvio_pct: 25 })
+  })
+
   test('acción desconocida → 404', async () => {
     const res = fakeRes()
     await handlerCazador({ usuario: usuario('admin') })({ method: 'GET', query: { accion: 'nada' } }, res)

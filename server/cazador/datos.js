@@ -57,7 +57,15 @@ export function datosCazador({ dbUsuario, dbServicio, orgId }) {
       const filas = ok(await q) || []
       return filas.filter(f => f.candidato?.id !== excluirId)
     },
+    candidatosEnSeguimiento: async () => ok(await u('cazador_candidatos').select('id, producto_id').eq('etapa', 'seguimiento').not('producto_id', 'is', null)) || [],
+    productos: async ids => ids.length ? ok(await u('productos').select('id, ml_item_id').in('id', ids)) : [],
+    ventasSimuladas: async ids => ids.length
+      ? ok(await u('cazador_simulaciones').select('candidato_id, ventas_base, created_at').in('candidato_id', ids).order('created_at', { ascending: false }))
+      : [],
     // ── servidor ─────────────────────────────────────────────
+    guardarSeguimiento: async filas => filas.length
+      ? ok(await s('cazador_seguimiento').upsert(filas.map(f => ({ ...f, org_id: orgId })), { onConflict: 'candidato_id,mes' }).select('id'))
+      : [],
     gastoIaMes: async (org, fecha = new Date()) => {
       const filas = ok(await s('cazador_costos_ia').select('costo_usd').eq('org_id', org).gte('fecha', inicioDeMes(fecha)).limit(10000))
       return (filas || []).reduce((t, f) => t + Number(f.costo_usd || 0), 0)

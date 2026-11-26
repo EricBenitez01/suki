@@ -18,6 +18,7 @@ export const SUPUESTOS_POR_DEFECTO = {
   venta: { comisionPct: 15, cuotasPct: 0, cargoFijo: 0, envio: 0, adsPct: 7, iibbPct: 3.5, ivaPct: 21 },
   excluirMarcas: [],
   sitesBarrido: ['MLB', 'MLM'],
+  cuotaBase: null,                // null = 5% / 10% / 15%; la recalibra el aprendizaje
   categorias: ['MLA1648', 'MLA1051', 'MLA1000', 'MLA1039', 'MLA1144', 'MLA5725', 'MLA1384'],
 }
 

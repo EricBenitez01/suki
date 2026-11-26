@@ -7,6 +7,7 @@ import NuevoCandidatoModal from './NuevoCandidatoModal.jsx'
 import CandidatoDetalle from './CandidatoDetalle.jsx'
 import PerfilReglas from './PerfilReglas.jsx'
 import BarridosPanel from './BarridosPanel.jsx'
+import AprendizajePanel from './AprendizajePanel.jsx'
 
 import { BadgeRecomendacion } from './comunes.jsx'
 
@@ -113,7 +114,7 @@ export default function CazadorPanel({ tcRates }) {
 
       <div className="cz-toolbar">
         <div className="cz-tabs">
-          {[['tablero', 'Tablero'], ['tabla', 'Tabla'], ['barridos', 'Barridos'], ['perfil', 'Perfil y reglas']].map(([id, nombre]) => (
+          {[['tablero', 'Tablero'], ['tabla', 'Tabla'], ['barridos', 'Barridos'], ['aprendizaje', 'Aprendizaje'], ['perfil', 'Perfil y reglas']].map(([id, nombre]) => (
             <button key={id} className={`cz-tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{nombre}</button>
           ))}
         </div>
@@ -131,6 +132,7 @@ export default function CazadorPanel({ tcRates }) {
       </div>
 
       {tab === 'perfil' && <PerfilReglas />}
+      {tab === 'aprendizaje' && <AprendizajePanel />}
       {tab === 'barridos' && <BarridosPanel onAbrirTablero={() => { recargar(); setTab('tablero') }} />}
 
       {['tablero', 'tabla'].includes(tab) && !cargando && !candidatos.length && (
