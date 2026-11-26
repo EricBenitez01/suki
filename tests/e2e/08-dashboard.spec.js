@@ -15,7 +15,8 @@ test.describe('Dashboard de Salud', () => {
   })
 
   test('renderiza el panel con KPI cards', async ({ page }) => {
-    await expect(page.locator('.dashboard-kpi-bar, .dashboard-kpi-card')).toBeVisible({ timeout: 8_000 })
+    // .dashboard-kpi-bar es el contenedor único; .dashboard-kpi-card matchea múltiples
+    await expect(page.locator('.dashboard-kpi-bar')).toBeVisible({ timeout: 8_000 })
   })
 
   test('muestra KPI de productos en catálogo', async ({ page }) => {

@@ -17,8 +17,12 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@supabase/supabase-js": "^2.106.0",
+    "framer-motion": "^12.40.0",
+    "lucide-react": "^1.16.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-countup": "^6.5.3",
+    "react-dom": "^18.3.1",
+    "recharts": "^3.8.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",

@@ -7,16 +7,14 @@ test.describe('Inicio', () => {
   })
 
   test('muestra el panel de inicio por defecto', async ({ page }) => {
-    await expect(page.locator('.page-title')).toBeVisible()
-    // El título puede ser "Bienvenido" o el nombre del usuario
+    // InicioPanel usa .inicio-tagline como heading principal
+    await expect(page.locator('.inicio-tagline, .inicio-hero').first()).toBeVisible()
     await expect(page.locator('main')).toBeVisible()
   })
 
   test('muestra los setup steps del guide progresivo', async ({ page }) => {
-    // Setup guide tiene pasos visibles
-    const steps = page.locator('[class*="setup"]')
-    // Al menos hay contenido en inicio
-    await expect(page.locator('main .card, main [class*="inicio"]')).toBeVisible()
+    // InicioPanel tiene .inicio-grid con las secciones de acceso rápido
+    await expect(page.locator('.inicio-grid').first()).toBeVisible()
   })
 
   test('muestra el tipo de cambio cuando carga', async ({ page }) => {
@@ -36,12 +34,12 @@ test.describe('Inicio', () => {
   })
 
   test('modo oscuro funciona desde el header', async ({ page }) => {
-    const toggleDark = page.locator('button[title*="dark"], button[title*="oscuro"], button[aria-label*="dark"]').first()
-    if (await toggleDark.isVisible()) {
-      await toggleDark.click()
-      await expect(page.locator('html.dark, html[class*="dark"]')).toBeVisible()
-      // Volver a light
-      await toggleDark.click()
-    }
+    // Header usa .dark-toggle con title "Modo oscuro" o "Modo claro"
+    const toggleDark = page.locator('button.dark-toggle')
+    await expect(toggleDark).toBeVisible()
+    await toggleDark.click()
+    await expect(page.locator('html.dark')).toHaveCount(1, { timeout: 3_000 })
+    // Volver a light
+    await toggleDark.click()
   })
 })

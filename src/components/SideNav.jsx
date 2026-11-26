@@ -1,30 +1,36 @@
+import {
+  Home, TrendingUp, Package2, Bell, Calculator, Boxes, ShoppingBag, Store,
+  History, Settings, BarChart3, ScanSearch,
+} from 'lucide-react'
+
 const NAV_TOP = [
-  { id: 'inicio', icon: '🏠', label: 'Inicio' },
+  { id: 'margen', Icon: TrendingUp, label: 'Centro de Margen' },
 ]
 
 const NAV_ANALYSIS = [
-  { id: 'dashboard', icon: '📊', label: 'Salud del negocio' },
-  { id: 'plmensual', icon: '📈', label: 'P&L Mensual' },
-  { id: 'cazador', icon: '🔎', label: 'Cazador de productos' },
+  { id: 'productos', Icon: Package2, label: 'Productos' },
+  { id: 'plmensual', Icon: BarChart3, label: 'Período' },
+  { id: 'alertas',   Icon: Bell,     label: 'Alertas' },
+  { id: 'cazador',   Icon: ScanSearch, label: 'Cazador de productos' },
 ]
 
 const NAV_ITEMS = [
-  { id: 'cotizador', icon: '⚖️', label: 'Cotizador de flete' },
-  { id: 'pricing', icon: '💰', label: 'Pricing ML' },
-  { id: 'catalogo', icon: '🛍️', label: 'Catálogo' },
-  { id: 'importaciones', icon: '📦', label: 'Importaciones' },
-  { id: 'meli', icon: '🛒', label: 'ML Publicaciones' },
+  { id: 'cotizador',    Icon: Calculator, label: 'Cotizador de flete' },
+  { id: 'importaciones',Icon: Boxes,      label: 'Importaciones' },
+  { id: 'catalogo',     Icon: ShoppingBag,label: 'Catálogo' },
+  { id: 'meli',         Icon: Store,      label: 'ML Publicaciones' },
 ]
 
 const NAV_BOTTOM = [
-  { id: 'historial', icon: '📋', label: 'Historial' },
+  { id: 'historial', Icon: History, label: 'Historial' },
 ]
 
 const NAV_FOOTER = [
-  { id: 'ajustes', icon: '⚙️', label: 'Ajustes' },
+  { id: 'ajustes', Icon: Settings, label: 'Ajustes' },
 ]
 
 function NavBtn({ item, active, onChangeView }) {
+  const { Icon } = item
   return (
     <button
       className={`nav-item ${active ? 'active' : ''}`}
@@ -32,7 +38,9 @@ function NavBtn({ item, active, onChangeView }) {
       disabled={item.soon}
       title={item.soon ? 'Próximamente' : item.label}
     >
-      <span className="nav-item-icon">{item.icon}</span>
+      <span className="nav-item-icon">
+        <Icon size={18} strokeWidth={2} />
+      </span>
       <span className="nav-item-label">{item.label}</span>
       {item.soon && <span className="nav-item-badge">soon</span>}
     </button>

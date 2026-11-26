@@ -171,6 +171,14 @@ export async function fetchOrders(userId, token, from, to) {
   return orders
 }
 
+// Updates an existing ML item (typically price). itemId like "MLA1234567890"
+// body example: { price: 12345 }  → ML expects "price" in ARS as number
+export async function updateMLItem(itemId, body) {
+  const { ok, status, data } = await meliRequest('PUT', `/items/${itemId}`, body)
+  if (!ok) throw new Error(data?.message || data?.error || `ML API error ${status}`)
+  return data
+}
+
 export async function createMLItem(itemData) {
   const { ok, status, data } = await meliRequest('POST', '/items', itemData)
   if (!ok) throw new Error(data.message || data.error || `ML API error ${status}`)
