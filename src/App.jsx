@@ -20,7 +20,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import PendingActivation from './components/PendingActivation.jsx'
 import { calcularComparativa, DEFAULTS } from './lib/calculations.js'
 import { saveSimulacion, addProducto } from './lib/db.js'
-import { saveMeliConnection } from './lib/meli.js'
+import { claimMeliConnection, refreshMeliConnectionStatus } from './lib/meli.js'
 
 const initialValues = {
   producto: '',
@@ -76,24 +76,25 @@ function AppInner() {
     try { localStorage.setItem('suki_dark', isDark) } catch {}
   }, [isDark])
 
+  // Vuelta del OAuth de ML: el servidor guarda los tokens cifrados para la org (necesita sesión)
   useEffect(() => {
+    if (!session) return
     const params = new URLSearchParams(window.location.search)
     if (params.get('meli_ok') === '1') {
-      const at = params.get('meli_at')
-      const rt = params.get('meli_rt')
-      const uid = params.get('meli_uid')
-      const exp = params.get('meli_exp')
-      if (at && uid) {
-        saveMeliConnection({ access_token: at, refresh_token: rt, user_id: uid, expires_at: Number(exp) })
-        showToast('Cuenta de MercadoLibre conectada ✓', 'success')
-        setView('meli')
-      }
       window.history.replaceState({}, '', window.location.pathname)
+      claimMeliConnection()
+        .then(() => {
+          showToast('Cuenta de MercadoLibre conectada ✓', 'success')
+          setView('meli')
+        })
+        .catch(err => showToast(`Error ML: ${err.message}`, 'error'))
     } else if (params.get('meli_error')) {
       showToast(`Error ML: ${params.get('meli_error')}`, 'error')
       window.history.replaceState({}, '', window.location.pathname)
+    } else {
+      refreshMeliConnectionStatus()
     }
-  }, [])
+  }, [session?.user?.id])
 
   useEffect(() => {
     fetch('https://dolarapi.com/v1/dolares')

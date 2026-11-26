@@ -1,57 +1,106 @@
+import { supabase } from './supabase.js'
+
 const STORAGE_KEY = 'suki_meli_connection'
 const CACHE_KEY = 'suki_meli_items_cache'
 const CACHE_TTL = 60 * 60 * 1000 // 1 hora
-const CLIENT_ID = '395904959749315'
-const REDIRECT_URI = 'https://suki-kyrax.vercel.app/api/meli-callback'
 
-// write scope needed for POST /items (publicar)
-export const MELI_AUTH_URL =
-  `https://auth.mercadolibre.com.ar/authorization?response_type=code` +
-  `&client_id=${CLIENT_ID}` +
-  `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}` +
-  `&scope=offline_access%20write%20read`
+// Los tokens de ML viven cifrados en el servidor (tabla meli_connections, una
+// conexión por org). En el navegador solo queda una marca { user_id, server: true }.
+// getValidToken() devuelve esa marca y las funciones de abajo la siguen recibiendo
+// por compatibilidad, pero el servidor autentica con la sesión de Supabase.
+const TOKEN_SERVIDOR = 'server'
+
+// El servidor arma la URL de autorización con un state anti-CSRF (scopes offline_access write read)
+export const MELI_AUTH_URL = '/api/meli-cuenta?accion=conectar'
 
 export function getMeliConnection() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) } catch { return null }
 }
 
-export function saveMeliConnection(conn) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(conn))
+export function saveMeliConnection({ user_id, expires_at = null } = {}) {
+  // Nunca guardar tokens en el navegador
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ user_id: String(user_id), expires_at, server: true }))
 }
 
-export function clearMeliConnection() {
+function olvidarConexionLocal() {
   localStorage.removeItem(STORAGE_KEY)
   localStorage.removeItem(CACHE_KEY)
 }
 
-export async function getValidToken() {
-  const conn = getMeliConnection()
-  if (!conn?.access_token) return null
-  if (Date.now() < conn.expires_at - 300_000) return conn.access_token
-  // refresh
-  try {
-    const res = await fetch(`/api/meli-refresh?rt=${encodeURIComponent(conn.refresh_token)}`)
-    if (!res.ok) { clearMeliConnection(); return null }
-    const data = await res.json()
-    const updated = {
-      ...conn,
-      access_token: data.access_token,
-      refresh_token: data.refresh_token || conn.refresh_token,
-      expires_at: Date.now() + data.expires_in * 1000,
-    }
-    saveMeliConnection(updated)
-    return updated.access_token
-  } catch {
-    return conn.access_token // use stale token as fallback
-  }
+export function clearMeliConnection() {
+  olvidarConexionLocal()
+  cuentaML('desconectar', { method: 'POST' }).catch(() => {})
 }
 
-async function meliGet(path, token) {
-  const res = await fetch(`/api/meli-proxy?path=${encodeURIComponent(path)}`, {
-    headers: { 'x-meli-token': token },
+async function authHeaders() {
+  const { data } = await supabase.auth.getSession()
+  const jwt = data?.session?.access_token
+  if (!jwt) throw new Error('Iniciá sesión para usar Mercado Libre')
+  return { Authorization: `Bearer ${jwt}` }
+}
+
+async function cuentaML(accion, { method = 'GET', body } = {}) {
+  const res = await fetch(`/api/meli-cuenta?accion=${accion}`, {
+    method,
+    headers: { ...(await authHeaders()), ...(body && { 'Content-Type': 'application/json' }) },
+    ...(body && { body: JSON.stringify(body) }),
   })
-  if (!res.ok) throw new Error(`ML API ${res.status}: ${path}`)
-  return res.json()
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`)
+  return data
+}
+
+// Después del OAuth: el servidor guarda los tokens para la org del usuario logueado
+export async function claimMeliConnection() {
+  saveMeliConnection(await cuentaML('reclamar', { method: 'POST' }))
+  return getMeliConnection()
+}
+
+// Alinea la marca local con el servidor (otro miembro de la org pudo conectar o desconectar)
+export async function refreshMeliConnectionStatus() {
+  try {
+    const estado = await cuentaML('estado')
+    if (estado.connected) saveMeliConnection(estado)
+    else olvidarConexionLocal()
+  } catch { /* sin sesión o sin red: queda la marca como estaba */ }
+  return getMeliConnection()
+}
+
+export async function getValidToken() {
+  const conn = getMeliConnection()
+  if (!conn) return null
+  if (conn.access_token) {
+    // Versión anterior: el token estaba en el navegador. Se pasa al servidor una sola vez.
+    try {
+      await cuentaML('migrar', {
+        method: 'POST',
+        body: { access_token: conn.access_token, refresh_token: conn.refresh_token, user_id: conn.user_id, expires_at: conn.expires_at },
+      })
+      saveMeliConnection(conn)
+    } catch {
+      olvidarConexionLocal()
+      return null
+    }
+  }
+  return TOKEN_SERVIDOR
+}
+
+// Request a la API de ML a través del proxy autenticado. Devuelve { ok, status, data }.
+export async function meliRequest(method, path, body) {
+  const res = await fetch(`/api/meli-proxy?path=${encodeURIComponent(path)}`, {
+    method,
+    headers: { ...(await authHeaders()), ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (res.status === 409 && ['ml_no_conectado', 'ml_reconectar'].includes(data.code)) olvidarConexionLocal()
+  return { ok: res.ok, status: res.status, data }
+}
+
+async function meliGet(path) {
+  const { ok, status, data } = await meliRequest('GET', path)
+  if (!ok) throw new Error(`ML API ${status}: ${path}`)
+  return data
 }
 
 export async function fetchAllItemIds(userId, token, status = 'active') {
@@ -122,25 +171,15 @@ export async function fetchOrders(userId, token, from, to) {
   return orders
 }
 
-export async function createMLItem(itemData, token) {
-  const res = await fetch('/api/meli-post', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-meli-token': token },
-    body: JSON.stringify(itemData),
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.message || `ML API error ${res.status}`)
-  }
-  return res.json()
+export async function createMLItem(itemData) {
+  const { ok, status, data } = await meliRequest('POST', '/items', itemData)
+  if (!ok) throw new Error(data.message || data.error || `ML API error ${status}`)
+  return data
 }
 
 export async function searchMLCategories(query) {
-  const res = await fetch(`/api/meli-proxy?path=${encodeURIComponent(`/sites/MLA/domain_discovery/search?q=${encodeURIComponent(query)}&limit=8`)}`, {
-    headers: { 'x-meli-token': 'public' },
-  })
-  if (!res.ok) return []
-  const data = await res.json()
+  const { ok, data } = await meliRequest('GET', `/sites/MLA/domain_discovery/search?q=${encodeURIComponent(query)}&limit=8`)
+  if (!ok) return []
   return Array.isArray(data) ? data : []
 }
 
@@ -150,23 +189,19 @@ export async function fetchAdsSpend(userId, token, dateFrom, dateTo) {
   // dateFrom / dateTo: 'YYYY-MM-DD'
   try {
     const path = `/advertising/product_ads/ads/summary/billing?user_id=${userId}&date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}`
-    const res = await fetch(`/api/meli-proxy?path=${encodeURIComponent(path)}`, {
-      headers: { 'x-meli-token': token },
-    })
+    const res = await meliRequest('GET', path)
     if (res.status === 403 || res.status === 401) return { total: null, source: 'no_permission' }
     if (res.status === 404) {
       // Intentar endpoint alternativo
       const path2 = `/advertising/product_ads/reports/billing?user_id=${userId}&date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}`
-      const res2 = await fetch(`/api/meli-proxy?path=${encodeURIComponent(path2)}`, {
-        headers: { 'x-meli-token': token },
-      })
+      const res2 = await meliRequest('GET', path2)
       if (!res2.ok) return { total: null, source: 'unavailable' }
-      const d2 = await res2.json()
+      const d2 = res2.data
       const total = d2.total_amount ?? d2.amount ?? d2.total ?? null
       return { total, source: total != null ? 'api' : 'unavailable' }
     }
     if (!res.ok) return { total: null, source: 'unavailable' }
-    const data = await res.json()
+    const data = res.data
     // Diferentes shapes según versión de API
     const total = data.total_amount ?? data.amount ?? data.total ?? data.costs?.total ?? null
     return { total, source: total != null ? 'api' : 'unavailable' }

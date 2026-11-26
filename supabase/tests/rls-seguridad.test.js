@@ -207,6 +207,21 @@ describe.skipIf(!PG_TEST_URL)('Seguridad multi-tenant (RLS)', () => {
     })
   })
 
+  describe('tokens de ML', () => {
+    test('meli_connections no se puede leer ni escribir desde el cliente', async () => {
+      await db.query(`INSERT INTO meli_connections (org_id, meli_user_id, access_token_enc, expires_at)
+                      VALUES ($1, '1', 'v1.x.y.z', now())`, [ids.orgA])
+      const lectura = await comoUsuario(ids.adminA, c => c.query('SELECT * FROM meli_connections'))
+      expect(lectura.error?.code ?? lectura.rows.length).toBeTruthy()
+      expect(lectura.rows ?? []).toHaveLength(0)
+      const escritura = await comoUsuario(ids.adminA, c => c.query(
+        `UPDATE meli_connections SET access_token_enc = 'robado' WHERE org_id = $1`, [ids.orgA]))
+      expect(escritura.error).toBeDefined()
+      const { rows } = await db.query('SELECT access_token_enc FROM meli_connections WHERE org_id = $1', [ids.orgA])
+      expect(rows[0].access_token_enc).toBe('v1.x.y.z')
+    })
+  })
+
   describe('snapshots de margen', () => {
     test('snapshot_org_margins no acepta una org ajena', async ctx => {
       if (!(await existeFuncion('public.snapshot_org_margins(uuid)'))) ctx.skip()
