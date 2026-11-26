@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // tests/e2e son specs de Playwright (npm run test:e2e), no de Vitest
+    include: ['src/**/*.test.js', 'supabase/tests/**/*.test.js'],
   },
 })
