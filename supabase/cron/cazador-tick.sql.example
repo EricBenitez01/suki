@@ -1,0 +1,21 @@
+-- Programación del worker del Cazador con pg_cron + pg_net (Supabase).
+-- NO es una migración: completá la URL y el secreto y corrélo una vez en el SQL editor.
+--   <APP_URL>      p. ej. https://suki-kyrax.vercel.app
+--   <CRON_SECRET>  el mismo valor que CAZADOR_CRON_SECRET en Vercel
+--
+-- Requiere las extensiones pg_cron y pg_net (Database → Extensions).
+
+SELECT cron.schedule(
+  'cazador-tick',
+  '*/5 * * * *',
+  $$
+  SELECT net.http_post(
+    url := '<APP_URL>/api/cazador/tick',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cazador-cron', '<CRON_SECRET>'),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 60000
+  );
+  $$
+);
+
+-- Para sacarlo: SELECT cron.unschedule('cazador-tick');

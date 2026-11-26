@@ -1,11 +1,14 @@
 // /api/cazador/[accion] — una sola función de Vercel para todas las acciones del Cazador
 // (el plan Hobby limita la cantidad de funciones).
+import { timingSafeEqual } from 'node:crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import { HttpError, responderError, bearer, exigirMetodo, exigirEscritura } from '../http.js'
 import { clienteServicio, usuarioDeRequest } from '../supabase.js'
 import { crearMeli, repoConexiones } from '../meli.js'
 import { datosCazador, clienteUsuario } from '../cazador/datos.js'
 import { crearIA } from '../cazador/ia.js'
+import { crearWorker } from '../cazador/barrido.js'
+import { datosWorker } from '../cazador/datos-worker.js'
 import { parsearLink } from '../cazador/links.js'
 import { filaCotizacion, cambiosCandidato } from '../cazador/extraccion.js'
 import * as ml from '../cazador/ml.js'
@@ -20,6 +23,8 @@ function depsPorDefecto(deps) {
     datos: (req, usuario) => datosCazador({ dbUsuario: clienteUsuario(bearer(req)), dbServicio: clienteServicio(), orgId: usuario.orgId }),
     meli: () => crearMeli({ repo: repoConexiones(clienteServicio()) }),
     ia: datos => crearIA({ cliente: new Anthropic(), datos }),
+    worker: () => crearWorker({ datos: datosWorker(clienteServicio()), meli: crearMeli({ repo: repoConexiones(clienteServicio()) }) }),
+    secretoCron: process.env.CAZADOR_CRON_SECRET,
     ...deps,
   }
 }
@@ -182,6 +187,14 @@ async function evaluar({ body, usuario, datos, ia }) {
   return { evaluacion, analisis }
 }
 
+// Corrida manual: con un barrido guardado o eligiendo países y categorías en el momento
+async function correrBarrido({ body, usuario, datos, worker }) {
+  const { barrido_id, sites, categorias, tc } = body || {}
+  const barrido = barrido_id ? await datos.barrido(barrido_id) : null // RLS: solo de la propia org
+  const run = await worker().iniciarRun({ orgId: usuario.orgId, barrido, sites, categorias, modo: 'manual', userId: usuario.userId, tc })
+  return { run, aviso: 'El barrido quedó en cola: se procesa en los próximos minutos.' }
+}
+
 async function estadoIA({ datos, usuario }) {
   const perfil = await datos.perfilVigente()
   const s = supuestosEfectivos(perfil)
@@ -194,19 +207,30 @@ const ACCIONES = {
   enriquecer: { metodo: 'POST', escribe: true, fn: enriquecer },
   evaluar: { metodo: 'POST', escribe: true, fn: evaluar },
   'estado-ia': { metodo: 'GET', escribe: false, fn: estadoIA },
+  'barrido-correr': { metodo: 'POST', escribe: true, fn: correrBarrido },
 }
 
 export function handlerCazador(deps = {}) {
   const d = depsPorDefecto(deps)
   return async (req, res) => {
     try {
+      // El cron (pg_cron + pg_net) entra con un secreto, sin usuario
+      if (req.query?.accion === 'tick') {
+        exigirMetodo(req, 'POST')
+        const recibido = Buffer.from(String(req.headers?.['x-cazador-cron'] || ''))
+        const esperado = Buffer.from(String(d.secretoCron || ''))
+        if (!esperado.length || recibido.length !== esperado.length || !timingSafeEqual(recibido, esperado)) {
+          throw new HttpError(401, 'No autorizado')
+        }
+        return res.status(200).json(await d.worker().tick())
+      }
       const accion = ACCIONES[req.query?.accion]
       if (!accion) throw new HttpError(404, 'Acción desconocida')
       exigirMetodo(req, accion.metodo)
       const usuario = await d.usuario(req)
       if (accion.escribe) exigirEscritura(usuario)
       const datos = d.datos(req, usuario)
-      const out = await accion.fn({ body: req.body, usuario, datos, meli: d.meli(), ia: d.ia })
+      const out = await accion.fn({ body: req.body, usuario, datos, meli: d.meli(), ia: d.ia, worker: d.worker })
       return res.status(200).json(out)
     } catch (err) {
       return responderError(res, err)

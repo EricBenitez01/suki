@@ -116,6 +116,23 @@ describe.skipIf(!PG_TEST_URL)('Cazador: RLS', () => {
     expect(a.rows.map(r => r.id).filter(id => b.rows.some(x => x.id === id))).toEqual([])
   })
 
+  test('alertas: las crea el servidor, la app solo las marca', async () => {
+    const crear = await comoUsuario(ids.adminA, c => c.query(`INSERT INTO cazador_alertas (org_id, titulo) VALUES ($1, 'x')`, [ids.orgA]))
+    expect(crear.error).toBeDefined()
+    const { rows } = await db.query(`INSERT INTO cazador_alertas (org_id, titulo) VALUES ($1, 'Nuevas') RETURNING id`, [ids.orgA])
+    await db.query(`INSERT INTO cazador_alertas (org_id, titulo) VALUES ($1, 'De B')`, [ids.orgB])
+    const ver = await comoUsuario(ids.adminA, c => c.query('SELECT titulo FROM cazador_alertas'))
+    expect(ver.rows.map(r => r.titulo)).toEqual(['Nuevas'])
+    const leer = await comoUsuario(ids.adminA, c => c.query(`UPDATE cazador_alertas SET estado = 'leida' WHERE id = $1`, [rows[0].id]))
+    expect(leer.error).toBeUndefined()
+  })
+
+  test('un producto del barrido no entra dos veces en la misma org', async () => {
+    const alta = () => db.query(`INSERT INTO cazador_candidatos (org_id, titulo, ref_origen, origen_ingreso) VALUES ($1, 'x', 'MLB999', 'barrido')`, [ids.orgA])
+    await alta()
+    await expect(alta()).rejects.toMatchObject({ code: '23505' })
+  })
+
   test('cupo por fuente: token bucket', async () => {
     const pedir = () => db.query(`SELECT cazador_consumir_cupo('ml:org', 2, 0.0001) AS ok`).then(r => r.rows[0].ok)
     expect([await pedir(), await pedir(), await pedir()]).toEqual([true, true, false])

@@ -12,7 +12,7 @@ export function precioEfectivo(item) {
   return item?.sale_price?.amount ?? item?.price ?? null
 }
 
-async function getOk(meli, orgId, path) {
+export async function get(meli, orgId, path) {
   const { status, data } = await meli.request(orgId, 'GET', path)
   if (status >= 400) {
     const err = new Error(`ML ${status} en ${path.split('?')[0]}`)
@@ -25,7 +25,7 @@ async function getOk(meli, orgId, path) {
 export async function itemsBulk(meli, orgId, ids) {
   const out = []
   for (let i = 0; i < ids.length; i += 20) {
-    const data = await getOk(meli, orgId, `/items/bulk?ids=${ids.slice(i, i + 20).join(',')}`)
+    const data = await get(meli, orgId, `/items/bulk?ids=${ids.slice(i, i + 20).join(',')}`)
     for (const e of data || []) if ((e.status_code ?? e.code) === 200 && e.body) out.push(e.body)
   }
   return out
@@ -89,7 +89,7 @@ export function demandaAgregada(comparables) {
 }
 
 export async function categoriaPara(meli, orgId, titulo, site = 'MLA') {
-  const data = await getOk(meli, orgId, `/sites/${site}/domain_discovery/search?q=${encodeURIComponent(titulo)}&limit=1`)
+  const data = await get(meli, orgId, `/sites/${site}/domain_discovery/search?q=${encodeURIComponent(titulo)}&limit=1`)
   const d = Array.isArray(data) ? data[0] : null
   return d ? { domain_id: d.domain_id, categoria_mla: d.category_id, categoria_nombre: d.category_name } : null
 }
@@ -101,12 +101,12 @@ export function dominioEnMLA(domainId) {
 
 export async function catalogoEquivalente(meli, orgId, titulo, domainId) {
   const q = `/products/search?status=active&site_id=MLA&q=${encodeURIComponent(titulo)}${domainId ? `&domain_id=${domainId}` : ''}&limit=5`
-  const data = await getOk(meli, orgId, q)
+  const data = await get(meli, orgId, q)
   return (data?.results || []).map(p => ({ id: p.id, nombre: p.name, domain_id: p.domain_id }))
 }
 
 export async function competenciaDeProducto(meli, orgId, productId) {
-  const data = await getOk(meli, orgId, `/products/${productId}/items`)
+  const data = await get(meli, orgId, `/products/${productId}/items`)
   const ids = (data?.results || []).map(r => r.item_id).filter(Boolean).slice(0, 40)
   if (!ids.length) return []
   return (await itemsBulk(meli, orgId, ids)).map(i => comparableDeItem(i, 'ml_competencia'))

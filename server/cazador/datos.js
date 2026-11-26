@@ -30,6 +30,7 @@ export function datosCazador({ dbUsuario, dbServicio, orgId }) {
   return {
     orgId,
     candidato: async id => ok(await u('cazador_candidatos').select('*').eq('id', id).single()),
+    barrido: async id => ok(await u('cazador_barridos').select('*').eq('id', id).single()),
     candidatoPorUrl: async url => ok(await u('cazador_candidatos').select('id, titulo, etapa').eq('url_origen', url).maybeSingle()),
     crearCandidato: async fila => ok(await u('cazador_candidatos').insert({ ...fila, org_id: orgId }).select().single()),
     actualizarCandidato: async (id, cambios) => ok(await u('cazador_candidatos').update(cambios).eq('id', id).select().single()),
