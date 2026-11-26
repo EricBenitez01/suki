@@ -1,91 +1,21 @@
 // Tests de seguridad multi-tenant (RLS) contra un Postgres real.
 //
-// Carga supabase-stub.sql + schema.sql + todas las migraciones en una base
-// descartable y simula requests de la API con los roles de Supabase.
-//
 // Cómo correrlo (necesita un Postgres al que se pueda crear bases):
 //   PG_TEST_URL=postgres://postgres@localhost:54329/postgres npx vitest run supabase/tests
-// Sin PG_TEST_URL los tests se saltean.
-//
-// RLS_OMITIR=archivo1.sql,archivo2.sql omite migraciones, para reproducir una
-// base de producción a la que todavía no se le aplicaron.
+// Sin PG_TEST_URL los tests se saltean. Ver harness.js.
 
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
-import { readFileSync, readdirSync } from 'fs'
+import { readFileSync } from 'fs'
 import { join } from 'path'
-import pg from 'pg'
+import { PG_TEST_URL, MIGRATIONS_DIR, crearBase } from './harness.js'
 
-const PG_TEST_URL = process.env.PG_TEST_URL
-const OMITIR = (process.env.RLS_OMITIR || '').split(',').map(s => s.trim()).filter(Boolean)
-const ROOT = join(import.meta.dirname, '..')
-const MIGRATIONS_DIR = join(ROOT, 'migrations')
-
-const sqlFiles = () => [
-  join(ROOT, 'tests', 'supabase-stub.sql'),
-  join(ROOT, 'schema.sql'),
-  ...readdirSync(MIGRATIONS_DIR)
-    .filter(f => f.endsWith('.sql') && !OMITIR.includes(f))
-    .sort()
-    .map(f => join(MIGRATIONS_DIR, f)),
-]
-
-let admin   // conexión al servidor (para crear y borrar la base)
-let db      // conexión a la base de test, como superusuario
-let dbName
+let h, db, como, comoUsuario, perfil, existeFuncion, crearUsuario
 const ids = {}
-
-// Ejecuta fn dentro de una transacción con el rol y el JWT de un usuario.
-// Devuelve { rows, rowCount } o { error } (y hace rollback).
-async function como(rol, userId, fn) {
-  await db.query('BEGIN')
-  try {
-    await db.query(`SET LOCAL ROLE ${rol}`)
-    const claims = userId ? { sub: userId, role: rol } : { role: rol }
-    await db.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)])
-    const res = await fn(db)
-    await db.query('COMMIT')
-    return res
-  } catch (error) {
-    await db.query('ROLLBACK')
-    return { error }
-  }
-}
-const comoUsuario = (userId, fn) => como('authenticated', userId, fn)
-
-async function perfil(id) {
-  const { rows } = await db.query('SELECT org_id, role, status, plan, nombre FROM profiles WHERE id = $1', [id])
-  return rows[0]
-}
-
-async function existeFuncion(firma) {
-  const { rows } = await db.query('SELECT to_regprocedure($1) IS NOT NULL AS existe', [firma])
-  return rows[0].existe
-}
-
-async function crearUsuario(email, meta = {}) {
-  const { rows } = await db.query(
-    'INSERT INTO auth.users (email, raw_user_meta_data) VALUES ($1, $2) RETURNING id', [email, meta])
-  return rows[0].id
-}
 
 describe.skipIf(!PG_TEST_URL)('Seguridad multi-tenant (RLS)', () => {
   beforeAll(async () => {
-    admin = new pg.Client({ connectionString: PG_TEST_URL })
-    await admin.connect()
-    dbName = `suki_rls_${Date.now()}`
-    await admin.query(`CREATE DATABASE ${dbName}`)
-
-    const url = new URL(PG_TEST_URL)
-    url.pathname = `/${dbName}`
-    db = new pg.Client({ connectionString: url.toString() })
-    await db.connect()
-    for (const file of sqlFiles()) {
-      try {
-        await db.query(readFileSync(file, 'utf8'))
-      } catch (err) {
-        throw new Error(`Falló ${file}: ${err.message}`)
-      }
-    }
+    h = await crearBase('suki_rls')
+    ;({ db, como, comoUsuario, perfil, existeFuncion, crearUsuario } = h)
 
     // Org A: un admin y un operador. Org B: un admin con un producto y un pago.
     ids.adminA = await crearUsuario('admin-a@test.local')
@@ -100,11 +30,7 @@ describe.skipIf(!PG_TEST_URL)('Seguridad multi-tenant (RLS)', () => {
     }
   }, 60_000)
 
-  afterAll(async () => {
-    await db?.end()
-    if (admin && dbName) await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`)
-    await admin?.end()
-  })
+  afterAll(async () => { await h?.cerrar() })
 
   test('los usuarios de prueba quedan en las orgs esperadas', async () => {
     expect((await perfil(ids.adminA)).role).toBe('admin')
