@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cazador de productos — Arribo</title>
+  <meta name="description" content="Encontrá los próximos productos para importar y vender en Mercado Libre Argentina: barridos de otros mercados, costeo real, simulación de ventas en rango y evaluación con IA." />
+  <meta name="robots" content="index, follow" />
+  <meta property="og:title" content="Cazador de productos — Arribo" />
+  <meta property="og:description" content="Del producto que vende en Brasil o México a la decisión de importarlo, con cada número explicado." />
+  <meta property="og:locale" content="es_AR" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #080c18; --bg2: #0d1221; --ink: #f1f5f9; --ink-soft: #cbd5e1; --ink-mute: #94a3b8;
+      --brand: #6366f1; --brand2: #7c3aed; --teal: #14b8a6; --pos: #10b981; --warn: #fbbf24;
+      --line: rgba(255,255,255,0.08); --glass: rgba(255,255,255,0.04); --radius: 16px;
+    }
+    body { font-family: 'Inter', -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    header { padding: 20px 0; border-bottom: 1px solid var(--line); }
+    header .wrap { display: flex; justify-content: space-between; align-items: center; }
+    .logo { font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
+    .btn { display: inline-block; padding: 12px 22px; border-radius: 999px; font-weight: 700; text-decoration: none; }
+    .btn-primary { background: linear-gradient(135deg, var(--brand), var(--brand2)); color: #fff; }
+    .btn-ghost { border: 1px solid var(--line); color: var(--ink-soft); }
+    .hero { padding: 80px 0 56px; text-align: center; }
+    .eyebrow { display: inline-block; font-size: 13px; font-weight: 700; color: var(--teal); background: rgba(20,184,166,0.1); padding: 4px 12px; border-radius: 999px; margin-bottom: 18px; }
+    h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; letter-spacing: -0.03em; max-width: 820px; margin: 0 auto 18px; }
+    .lead { font-size: 18px; color: var(--ink-soft); max-width: 680px; margin: 0 auto 30px; }
+    .ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    section { padding: 56px 0; border-top: 1px solid var(--line); }
+    h2 { font-size: clamp(24px, 3.5vw, 34px); letter-spacing: -0.02em; margin-bottom: 12px; }
+    .sub { color: var(--ink-mute); margin-bottom: 32px; max-width: 680px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    .card { background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+    .card h3 { font-size: 17px; margin-bottom: 8px; }
+    .card p { color: var(--ink-soft); font-size: 15px; }
+    .num { font-size: 13px; font-weight: 800; color: var(--brand); margin-bottom: 6px; }
+    .pasos { counter-reset: paso; display: grid; gap: 12px; }
+    .paso { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; }
+    .paso::before { counter-increment: paso; content: counter(paso); width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; background: rgba(99,102,241,0.15); color: var(--brand); }
+    .paso strong { display: block; }
+    .paso span { color: var(--ink-mute); font-size: 15px; }
+    ul.check { list-style: none; display: grid; gap: 8px; }
+    ul.check li::before { content: '✓  '; color: var(--pos); font-weight: 800; }
+    .nota { font-size: 14px; color: var(--ink-mute); margin-top: 18px; }
+    footer { padding: 32px 0 48px; color: var(--ink-mute); font-size: 14px; border-top: 1px solid var(--line); }
+    @media (max-width: 600px) { .hero { padding: 56px 0 40px; } section { padding: 44px 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="logo" href="/landing/">Arribo</a>
+      <a class="btn btn-ghost" href="/">Entrar a la app</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <span class="eyebrow">Plan Cazador</span>
+      <h1>Encontrá tu próximo producto para importar antes que tu competencia</h1>
+      <p class="lead">El Cazador revisa lo que se vende en otros mercados de Mercado Libre, lo cruza con Argentina, lo costea con impuestos reales y te dice si conviene traerlo. Vos decidís; cada número viene con su fuente.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="/">Probar el Cazador</a>
+        <a class="btn btn-ghost" href="#como-funciona">Cómo funciona</a>
+      </div>
+    </div>
+
+    <section id="como-funciona">
+      <div class="wrap">
+        <h2>Del dato a la decisión</h2>
+        <p class="sub">Un pipeline que reemplaza la planilla de búsqueda y no se olvida de nada.</p>
+        <div class="pasos">
+          <div class="paso"><div><strong>Detectado</strong><span>Barridos semanales de los más vendidos y las tendencias de Brasil, México, Chile, Colombia y Uruguay, o un link que pegás vos.</span></div></div>
+          <div class="paso"><div><strong>Enriquecido</strong><span>Busca el equivalente en Mercado Libre Argentina y mide la competencia: vendedores, precios, vendedores internacionales.</span></div></div>
+          <div class="paso"><div><strong>Origen y FOB</strong><span>Pegás la ficha o la cotización del proveedor y la IA extrae precio por escalón, MOQ, peso y medidas, y marca lo que no cierra.</span></div></div>
+          <div class="paso"><div><strong>Cotizado y simulado</strong><span>Costo puesto por courier y por marítimo, margen real después de comisión, Ads, IVA e IIBB, ventas por mes en rango, capital y retorno.</span></div></div>
+          <div class="paso"><div><strong>Decisión</strong><span>La IA evalúa con tu perfil y tus decisiones anteriores; vos aprobás, esperás o descartás, y el sistema aprende.</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Lo que lo hace distinto</h2>
+        <div class="grid">
+          <div class="card"><div class="num">01</div><h3>Números con fuente</h3><p>Cada precio, venta estimada y margen dice de dónde sale, con qué fecha y con qué confianza. Las ventas se muestran como rango, nunca como un número exacto.</p></div>
+          <div class="card"><div class="num">02</div><h3>Tus reglas primero</h3><p>Margen mínimo, tope de prueba, marcas, intervenciones como ENACOM o litio: lo que no pasa tus reglas se descarta sin gastar IA.</p></div>
+          <div class="card"><div class="num">03</div><h3>Aprende de vos</h3><p>Compara lo que vendiste con lo que se simuló y propone ajustar la estimación y los pesos del puntaje. Nada cambia sin tu aprobación.</p></div>
+          <div class="card"><div class="num">04</div><h3>Datos oficiales</h3><p>Usa la API oficial de Mercado Libre con tu cuenta conectada. Las páginas de proveedores no se descargan: pegás la ficha y la IA la lee.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Qué incluye el plan</h2>
+        <ul class="check">
+          <li>Todo lo de Arribo: cotizador de importaciones, pricing para Mercado Libre, catálogo y P&amp;L</li>
+          <li>Barridos automáticos programados por mercado y categoría</li>
+          <li>Lectura de cotizaciones de proveedores con IA</li>
+          <li>Evaluación de candidatos con IA y tope de gasto mensual configurable</li>
+          <li>Seguimiento de ventas reales contra lo simulado</li>
+        </ul>
+        <p class="nota">Las estimaciones de ventas y márgenes son orientativas: dependen de los datos disponibles y del tipo de cambio. La posición arancelaria la confirma tu despachante.</p>
+        <div class="ctas" style="justify-content:flex-start;margin-top:24px">
+          <a class="btn btn-primary" href="/">Empezar</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">Arribo by Kyrax Technology · Buenos Aires, Argentina</div>
+  </footer>
+</body>
+</html>
