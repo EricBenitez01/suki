@@ -1,0 +1,215 @@
+// /api/cazador/[accion] — una sola función de Vercel para todas las acciones del Cazador
+// (el plan Hobby limita la cantidad de funciones).
+import Anthropic from '@anthropic-ai/sdk'
+import { HttpError, responderError, bearer, exigirMetodo, exigirEscritura } from '../http.js'
+import { clienteServicio, usuarioDeRequest } from '../supabase.js'
+import { crearMeli, repoConexiones } from '../meli.js'
+import { datosCazador, clienteUsuario } from '../cazador/datos.js'
+import { crearIA } from '../cazador/ia.js'
+import { parsearLink } from '../cazador/links.js'
+import { filaCotizacion, cambiosCandidato } from '../cazador/extraccion.js'
+import * as ml from '../cazador/ml.js'
+import { analizarDesdeFilas, reglasDeFilas } from '../../src/lib/cazador/entrada.js'
+import { supuestosEfectivos, MODELOS_EVALUACION } from '../../src/lib/cazador/perfil.js'
+
+const MAX_ARCHIVO_BYTES = 8 * 1024 * 1024
+
+function depsPorDefecto(deps) {
+  return {
+    usuario: req => usuarioDeRequest(req),
+    datos: (req, usuario) => datosCazador({ dbUsuario: clienteUsuario(bearer(req)), dbServicio: clienteServicio(), orgId: usuario.orgId }),
+    meli: () => crearMeli({ repo: repoConexiones(clienteServicio()) }),
+    ia: datos => crearIA({ cliente: new Anthropic(), datos }),
+    ...deps,
+  }
+}
+
+// ── acciones ────────────────────────────────────────────────────────────────
+
+// Alta de un candidato desde un link (ML de cualquier país, Amazon, proveedor) o un título
+async function ingresar({ body, usuario, datos, meli }) {
+  const { url, titulo } = body || {}
+  if (!url && !titulo) throw new HttpError(400, 'Pegá un link o escribí el nombre del producto')
+  const link = url ? parsearLink(url) : null
+  if (link?.tipo === 'invalido') throw new HttpError(400, 'El link no es válido')
+
+  if (link?.url) {
+    const existe = await datos.candidatoPorUrl(link.url)
+    if (existe) return { candidato: existe, existente: true }
+  }
+
+  const fila = {
+    titulo: titulo || 'Sin título',
+    url_origen: link?.url ?? null,
+    origen_ingreso: link ? 'link' : 'manual',
+    site_origen: link?.site ?? null,
+    ref_origen: link?.id ?? null,
+    created_by: usuario.userId,
+  }
+  const avisos = []
+  let observaciones = []
+
+  if (link?.tipo === 'ml_item') {
+    try {
+      const [item] = await ml.itemsBulk(meli, usuario.orgId, [link.id])
+      if (item) {
+        Object.assign(fila, ml.fichaDeItem(item), titulo ? { titulo } : {})
+        observaciones = ml.observacionesDeItemOrigen(item)
+      } else avisos.push('ML no devolvió la publicación')
+    } catch (err) {
+      avisos.push(err.status === 409 ? 'Conectá Mercado Libre para traer los datos de la publicación' : `No se pudo leer la publicación: ${err.message}`)
+    }
+  } else if (link && ['amazon', 'alibaba', '1688', 'made_in_china', 'otro'].includes(link.tipo)) {
+    avisos.push('Pegá el texto de la ficha o subí la cotización para completar los datos (no se descargan páginas de terceros)')
+  }
+
+  const candidato = await datos.crearCandidato(fila)
+  if (observaciones.length) await datos.agregarObservaciones(observaciones.map(o => ({ ...o, candidato_id: candidato.id, created_by: usuario.userId })))
+  return { candidato, avisos }
+}
+
+// Extracción con IA de una cotización (texto, PDF o captura)
+async function extraer({ body, usuario, datos, ia }) {
+  const { candidato_id, texto, archivo, url } = body || {}
+  if (archivo?.base64 && Buffer.byteLength(archivo.base64, 'base64') > MAX_ARCHIVO_BYTES) {
+    throw new HttpError(413, 'El archivo supera los 8 MB')
+  }
+  const perfil = await datos.perfilVigente()
+  const s = supuestosEfectivos(perfil)
+  const { datos: x, costoUsd } = await ia(datos).extraer({ orgId: usuario.orgId, contenido: { texto, archivo }, topeUsd: s.topeIaUsd, candidatoId: candidato_id })
+
+  let candidato = candidato_id ? await datos.candidato(candidato_id) : null
+  if (!candidato) {
+    candidato = await datos.crearCandidato({ titulo: x.producto?.titulo || 'Sin título', origen_ingreso: 'cotizacion', url_origen: url ?? null, created_by: usuario.userId })
+  }
+  const cotizacion = await datos.crearCotizacion({ ...filaCotizacion(x, { candidatoId: candidato.id, url }), created_by: usuario.userId })
+  const cambios = cambiosCandidato(x, candidato)
+  if (['detectado', 'enriquecido'].includes(candidato.etapa)) cambios.etapa = 'origen'
+  if (Object.keys(cambios).length) candidato = await datos.actualizarCandidato(candidato.id, cambios)
+  return { candidato, cotizacion, extraccion: x, costoUsd }
+}
+
+// Categoría, equivalente en el catálogo de MLA y competencia; más links de MLA pegados
+async function enriquecer({ body, usuario, datos, meli }) {
+  const { candidato_id, links_mla = [] } = body || {}
+  const candidato = await datos.candidato(candidato_id)
+  const cambios = {}
+  const avisos = []
+  const obs = []
+
+  try {
+    if (!candidato.categoria_mla) {
+      const cat = await ml.categoriaPara(meli, usuario.orgId, candidato.titulo, 'MLA')
+      if (cat) Object.assign(cambios, { categoria_mla: cat.categoria_mla, domain_id: candidato.domain_id ? ml.dominioEnMLA(candidato.domain_id) : cat.domain_id })
+    }
+    const dominio = cambios.domain_id || ml.dominioEnMLA(candidato.domain_id)
+    const catalogo = await ml.catalogoEquivalente(meli, usuario.orgId, candidato.titulo, dominio)
+    if (catalogo[0]) {
+      const comparables = await ml.competenciaDeProducto(meli, usuario.orgId, catalogo[0].id)
+      obs.push(...comparables)
+      if (!comparables.length) avisos.push(`El producto de catálogo ${catalogo[0].nombre} no tiene ofertas`)
+    } else {
+      avisos.push('No hay un producto equivalente en el catálogo de MLA: pegá links de publicaciones comparables')
+    }
+    const ids = links_mla.map(parsearLink).filter(l => l.tipo === 'ml_item' && l.site === 'MLA').map(l => l.id)
+    if (ids.length) obs.push(...(await ml.itemsBulk(meli, usuario.orgId, ids)).map(i => ml.comparableDeItem(i)))
+    const agregada = ml.demandaAgregada(obs.filter(o => o.tipo === 'comparable'))
+    if (agregada) obs.push(agregada)
+  } catch (err) {
+    if (err.status === 409) throw new HttpError(409, 'Conectá Mercado Libre para enriquecer con datos de ML', { code: 'ml_no_conectado' })
+    throw err
+  }
+
+  if (obs.length) await datos.agregarObservaciones(obs.map(o => ({ ...o, candidato_id, created_by: usuario.userId })))
+  if (candidato.etapa === 'detectado') cambios.etapa = 'enriquecido'
+  const actualizado = Object.keys(cambios).length ? await datos.actualizarCandidato(candidato_id, cambios) : candidato
+  return { candidato: actualizado, comparables: obs.filter(o => o.tipo === 'comparable').length, avisos }
+}
+
+// Evaluación con IA a partir del análisis del motor
+async function evaluar({ body, usuario, datos, ia }) {
+  const { candidato_id, tc, unidades } = body || {}
+  const candidato = await datos.candidato(candidato_id)
+  const [cotizacion, observaciones, perfil, reglas] = await Promise.all([
+    datos.ultimaCotizacion(candidato_id), datos.observaciones(candidato_id), datos.perfilVigente(), datos.reglasVigentes(),
+  ])
+  const ncm = await datos.ncm(candidato.ncm)
+  const s = supuestosEfectivos(perfil)
+  const analisis = analizarDesdeFilas({ candidato, cotizacion, observaciones, perfil, ncm, reglas, unidades, tc: tc ?? s.tc })
+  const parecidas = await datos.decisionesParecidas({ domainId: candidato.domain_id, familiaId: candidato.familia_id, excluirId: candidato.id })
+
+  const paquete = {
+    candidato: {
+      titulo: candidato.titulo, marca: candidato.marca, marca_registrada: candidato.marca_registrada,
+      atributos: candidato.atributos, peso_kg: candidato.peso_kg, bateria_litio: candidato.bateria_litio,
+      intervenciones: candidato.intervenciones, riesgos: candidato.riesgos, rol_cuenta: candidato.rol_cuenta,
+      site_origen: candidato.site_origen, domain_id: candidato.domain_id, ncm: candidato.ncm,
+    },
+    cotizacion: cotizacion && {
+      escalones: cotizacion.escalones, moq: cotizacion.moq, certificaciones: cotizacion.certificaciones,
+      advertencias: cotizacion.advertencias, verificado: cotizacion.verificado, proveedor_anios: cotizacion.proveedor_anios,
+      proveedor_rating: cotizacion.proveedor_rating, pct_despacho_a_tiempo: cotizacion.pct_despacho_a_tiempo,
+    },
+    analisis: {
+      faltan: analisis.faltan, precioVenta: analisis.precioVenta, mercado: analisis.mercado, ventasMes: analisis.ventasMes,
+      costeo: analisis.costeo.ok ? {
+        unidades: analisis.costeo.unidades, fobUnit: analisis.costeo.fobUnit, recomendado: analisis.costeo.recomendado,
+        courier: { costoUnitNetoARS: analisis.costeo.courier.costoUnitNetoARS, tiempo: analisis.costeo.courier.tiempo },
+        maritimo: { costoUnitNetoARS: analisis.costeo.maritimo.costoUnitNetoARS, tiempo: analisis.costeo.maritimo.tiempo },
+      } : analisis.costeo,
+      simulacion: analisis.simulacion.ok ? {
+        margen: analisis.simulacion.margen, capitalInmovilizadoARS: analisis.simulacion.capitalInmovilizadoARS,
+        mesesParaVender: analisis.simulacion.mesesParaVender, roiLotePct: analisis.simulacion.roiLotePct,
+        sensibilidadTC: analisis.simulacion.sensibilidadTC,
+      } : null,
+      reglas: analisis.reglas, puntajeMotor: analisis.puntaje, recomendacionMotor: analisis.recomendacion, supuestos: analisis.supuestos,
+    },
+    origen: observaciones.filter(o => o.tipo === 'precio_origen' || (o.site_id && o.site_id !== 'MLA')).slice(0, 10)
+      .map(o => ({ tipo: o.tipo, site: o.site_id, precio: o.precio, moneda: o.moneda, valor: o.valor })),
+    ncm: ncm && { ncm: ncm.ncm, di_pct: ncm.di_pct, intervenciones: ncm.intervenciones, notas: ncm.notas },
+    decisiones_parecidas: parecidas.map(d => ({ producto: d.candidato?.titulo, decision: d.decision, motivo: d.motivo_codigo, detalle: d.motivo_texto })),
+  }
+
+  const modelo = MODELOS_EVALUACION.includes(s.modeloEvaluacion) ? s.modeloEvaluacion : MODELOS_EVALUACION[0]
+  const evaluacion = await ia(datos).evaluar({
+    orgId: usuario.orgId, candidatoId: candidato_id, paquete, perfilMd: perfil?.contenido_md, reglas: reglasDeFilas(reglas),
+    modelo, topeUsd: s.topeIaUsd,
+  })
+  await datos.actualizarCandidato(candidato_id, {
+    analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
+    ...(candidato.etapa !== 'decision' && candidato.etapa !== 'seguimiento' && analisis.simulacion.ok ? { etapa: 'simulado' } : {}),
+  })
+  return { evaluacion, analisis }
+}
+
+async function estadoIA({ datos, usuario }) {
+  const perfil = await datos.perfilVigente()
+  const s = supuestosEfectivos(perfil)
+  return { gastoMesUsd: await datos.gastoIaMes(usuario.orgId), topeUsd: s.topeIaUsd, modeloEvaluacion: s.modeloEvaluacion }
+}
+
+const ACCIONES = {
+  ingresar: { metodo: 'POST', escribe: true, fn: ingresar },
+  extraer: { metodo: 'POST', escribe: true, fn: extraer },
+  enriquecer: { metodo: 'POST', escribe: true, fn: enriquecer },
+  evaluar: { metodo: 'POST', escribe: true, fn: evaluar },
+  'estado-ia': { metodo: 'GET', escribe: false, fn: estadoIA },
+}
+
+export function handlerCazador(deps = {}) {
+  const d = depsPorDefecto(deps)
+  return async (req, res) => {
+    try {
+      const accion = ACCIONES[req.query?.accion]
+      if (!accion) throw new HttpError(404, 'Acción desconocida')
+      exigirMetodo(req, accion.metodo)
+      const usuario = await d.usuario(req)
+      if (accion.escribe) exigirEscritura(usuario)
+      const datos = d.datos(req, usuario)
+      const out = await accion.fn({ body: req.body, usuario, datos, meli: d.meli(), ia: d.ia })
+      return res.status(200).json(out)
+    } catch (err) {
+      return responderError(res, err)
+    }
+  }
+}
