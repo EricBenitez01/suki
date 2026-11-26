@@ -5,6 +5,7 @@ const NAV_TOP = [
 const NAV_ANALYSIS = [
   { id: 'dashboard', icon: '📊', label: 'Salud del negocio' },
   { id: 'plmensual', icon: '📈', label: 'P&L Mensual' },
+  { id: 'cazador', icon: '🔎', label: 'Cazador de productos' },
 ]
 
 const NAV_ITEMS = [

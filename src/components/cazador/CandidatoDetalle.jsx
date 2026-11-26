@@ -1,0 +1,455 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useToast } from '../../contexts/ToastContext.jsx'
+import { fmtARS, fmtUSD, fmt } from '../../lib/calculations.js'
+import {
+  cargarCandidato, actualizarCandidato, guardarCotizacion, agregarObservacion, decidir, apiCazador,
+  cargarPerfil, cargarReglas, cargarNcm, guardarSimulacion, borrarCandidato,
+} from '../../lib/cazador/db.js'
+import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
+import { supuestosEfectivos, ETAPAS, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
+import { RECOMENDACIONES } from '../../lib/cazador/puntaje.js'
+import { BadgeRecomendacion } from './comunes.jsx'
+import { leerArchivoBase64 } from './NuevoCandidatoModal.jsx'
+
+const pct = v => (v == null || Number.isNaN(v) ? '—' : `${fmt(v, 1)}%`)
+const INTERVENCIONES = ['ENACOM', 'SEGURIDAD_ELECTRICA', 'INAL', 'ANMAT', 'JUGUETES']
+const RIESGOS = { fragil: 'Frágil', garantia: 'Garantía', devoluciones_familia: 'Devoluciones en la familia', estacional: 'Estacional', ficha_dudosa: 'Ficha dudosa' }
+const triestado = v => (v === true ? 'si' : v === false ? 'no' : '')
+const deTriestado = v => (v === 'si' ? true : v === 'no' ? false : null)
+
+function Seccion({ titulo, children, extra }) {
+  return (
+    <div className="card">
+      <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span>{titulo}</span>{extra}
+      </div>
+      <div className="card-body">{children}</div>
+    </div>
+  )
+}
+
+function Kpi({ label, value, fuente }) {
+  return (
+    <div className="cz-kpi">
+      <div className="cz-kpi-label">{label}</div>
+      <div className="cz-kpi-value">{value}</div>
+      {fuente && <div className="cz-fuente">{fuente}</div>}
+    </div>
+  )
+}
+
+// ── Ficha ───────────────────────────────────────────────────────────────────
+export function Ficha({ candidato, ncmFila, onGuardar }) {
+  const [f, setF] = useState(candidato)
+  useEffect(() => setF(candidato), [candidato])
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }))
+  const interv = f.intervenciones || []
+  return (
+    <Seccion titulo="Ficha" extra={<button className="btn-sm primary" onClick={() => onGuardar({
+      peso_kg: f.peso_kg === '' ? null : f.peso_kg, marca: f.marca || null, marca_registrada: f.marca_registrada,
+      bateria_litio: f.bateria_litio, intervenciones: f.intervenciones, ncm: f.ncm || null, rol_cuenta: f.rol_cuenta || null, riesgos: f.riesgos || {},
+    })}>Guardar ficha</button>}>
+      <div className="form-row">
+        <div className="form-group"><label className="form-label">Peso por unidad (kg)</label>
+          <input className="form-input mono" type="number" step="0.01" value={f.peso_kg ?? ''} onChange={e => set('peso_kg', e.target.value)} /></div>
+        <div className="form-group"><label className="form-label">Marca</label>
+          <input className="form-input" value={f.marca ?? ''} onChange={e => set('marca', e.target.value)} /></div>
+        <div className="form-group"><label className="form-label">¿Marca registrada?</label>
+          <select className="form-input" value={triestado(f.marca_registrada)} onChange={e => set('marca_registrada', deTriestado(e.target.value))}>
+            <option value="">Sin dato</option><option value="no">No (genérico)</option><option value="si">Sí</option></select></div>
+      </div>
+      <div className="form-row">
+        <div className="form-group"><label className="form-label">Batería de litio</label>
+          <select className="form-input" value={triestado(f.bateria_litio)} onChange={e => set('bateria_litio', deTriestado(e.target.value))}>
+            <option value="">Sin dato</option><option value="no">No</option><option value="si">Sí</option></select></div>
+        <div className="form-group"><label className="form-label">NCM</label>
+          <input className="form-input mono" value={f.ncm ?? ''} onChange={e => set('ncm', e.target.value)} placeholder="8528.52.00" />
+          <div className="form-hint">{ncmFila ? `DI ${ncmFila.di_pct ?? '—'}% · ${ncmFila.fuente || 'sin fuente'}${ncmFila.actualizado_at ? ` · ${ncmFila.actualizado_at}` : ''}` : 'No está en la tabla NCM: cargalo en Perfil y reglas'}</div></div>
+        <div className="form-group"><label className="form-label">Rol en la cuenta</label>
+          <select className="form-input" value={f.rol_cuenta ?? ''} onChange={e => set('rol_cuenta', e.target.value)}>
+            <option value="">Sin definir</option><option value="volumen">Volumen</option><option value="ticket">Ticket</option></select></div>
+      </div>
+      <div className="form-group"><label className="form-label">Intervenciones</label>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+          {INTERVENCIONES.map(i => (
+            <label key={i}><input type="checkbox" checked={interv.includes(i)} onChange={e => set('intervenciones', e.target.checked ? [...interv, i] : interv.filter(x => x !== i))} /> {i.replace('_', ' ')}</label>
+          ))}
+        </div></div>
+      <div className="form-group"><label className="form-label">Riesgos</label>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+          {Object.entries(RIESGOS).map(([k, n]) => (
+            <label key={k}><input type="checkbox" checked={!!f.riesgos?.[k]} onChange={e => set('riesgos', { ...(f.riesgos || {}), [k]: e.target.checked })} /> {n}</label>
+          ))}
+        </div></div>
+    </Seccion>
+  )
+}
+
+// ── Cotización ──────────────────────────────────────────────────────────────
+export function Cotizacion({ candidato, cotizacion, onGuardada }) {
+  const showToast = useToast()
+  const vacia = { candidato_id: candidato.id, plataforma: 'alibaba', escalones: [{ desde: 1, hasta: null, fobUsd: '' }], verificado: false }
+  const [c, setC] = useState(cotizacion || vacia)
+  const [texto, setTexto] = useState('')
+  const [archivo, setArchivo] = useState(null)
+  const [leyendo, setLeyendo] = useState(false)
+  useEffect(() => setC(cotizacion || vacia), [cotizacion?.id])
+  const set = (k, v) => setC(x => ({ ...x, [k]: v }))
+  const setEsc = (i, k, v) => set('escalones', c.escalones.map((e, j) => (j === i ? { ...e, [k]: v === '' ? null : Number(v) } : e)))
+  const medidas = k => (c[k] || ['', '', '']).join(' x ')
+  const parseMedidas = v => { const m = v.split(/[x×*, ]+/).map(Number).filter(n => n > 0); return m.length === 3 ? m : null }
+
+  const guardar = async () => {
+    try {
+      const fila = { ...c, escalones: c.escalones.filter(e => e.fobUsd > 0 && e.desde > 0), moq: c.moq || Math.min(...c.escalones.map(e => e.desde).filter(Boolean)) || null }
+      onGuardada(await guardarCotizacion(fila))
+      showToast('Cotización guardada', 'success')
+    } catch (err) { showToast(err.message, 'error') }
+  }
+  const extraer = async () => {
+    setLeyendo(true)
+    try {
+      const adjunto = archivo ? await leerArchivoBase64(archivo) : null
+      const r = await apiCazador('extraer', { candidato_id: candidato.id, texto, archivo: adjunto })
+      showToast('Cotización leída: revisala y marcala como verificada', 'success')
+      setTexto(''); setArchivo(null)
+      onGuardada(r.cotizacion)
+    } catch (err) { showToast(err.message, 'error') } finally { setLeyendo(false) }
+  }
+
+  return (
+    <Seccion titulo="Origen y FOB" extra={<button className="btn-sm primary" onClick={guardar}>Guardar cotización</button>}>
+      {cotizacion?.fuente_dato === 'extraido_ia' && !c.verificado && <div className="cz-aviso" style={{ marginBottom: 10 }}>Datos extraídos con IA: revisalos y marcá la cotización como verificada.</div>}
+      {(c.advertencias || []).length > 0 && <ul className="cz-list" style={{ marginBottom: 10 }}>{c.advertencias.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+      <div className="form-row">
+        <div className="form-group"><label className="form-label">Proveedor</label><input className="form-input" value={c.proveedor ?? ''} onChange={e => set('proveedor', e.target.value)} /></div>
+        <div className="form-group"><label className="form-label">Plataforma</label>
+          <select className="form-input" value={c.plataforma} onChange={e => set('plataforma', e.target.value)}>
+            <option value="alibaba">Alibaba</option><option value="1688">1688</option><option value="made_in_china">Made-in-China</option><option value="otro">Otro</option></select></div>
+      </div>
+      <table className="cz-table cz-escalones" style={{ marginBottom: 10 }}>
+        <thead><tr><th>Desde (u)</th><th>Hasta (u)</th><th>FOB US$/u</th><th /></tr></thead>
+        <tbody>
+          {c.escalones.map((e, i) => (
+            <tr key={i}>
+              <td><input className="form-input mono" type="number" value={e.desde ?? ''} onChange={ev => setEsc(i, 'desde', ev.target.value)} /></td>
+              <td><input className="form-input mono" type="number" value={e.hasta ?? ''} onChange={ev => setEsc(i, 'hasta', ev.target.value)} placeholder="∞" /></td>
+              <td><input className="form-input mono" type="number" step="0.01" value={e.fobUsd ?? ''} onChange={ev => setEsc(i, 'fobUsd', ev.target.value)} /></td>
+              <td><button className="btn-sm" onClick={() => set('escalones', c.escalones.filter((_, j) => j !== i))}>×</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="btn-sm" onClick={() => set('escalones', [...c.escalones, { desde: null, hasta: null, fobUsd: null }])}>+ Escalón</button>
+      <div className="form-row" style={{ marginTop: 12 }}>
+        <div className="form-group"><label className="form-label">Peso unidad (kg)</label><input className="form-input mono" type="number" step="0.01" value={c.peso_unit_kg ?? ''} onChange={e => set('peso_unit_kg', e.target.value || null)} /></div>
+        <div className="form-group"><label className="form-label">Medidas unidad (cm)</label><input className="form-input mono" defaultValue={medidas('medidas_unit_cm')} onBlur={e => set('medidas_unit_cm', parseMedidas(e.target.value))} placeholder="40 x 28 x 4" /></div>
+      </div>
+      <div className="form-row">
+        <div className="form-group"><label className="form-label">Unidades por caja</label><input className="form-input mono" type="number" value={c.unid_por_caja ?? ''} onChange={e => set('unid_por_caja', e.target.value || null)} /></div>
+        <div className="form-group"><label className="form-label">Peso caja (kg)</label><input className="form-input mono" type="number" step="0.1" value={c.peso_caja_kg ?? ''} onChange={e => set('peso_caja_kg', e.target.value || null)} /></div>
+        <div className="form-group"><label className="form-label">Medidas caja (cm)</label><input className="form-input mono" defaultValue={medidas('medidas_caja_cm')} onBlur={e => set('medidas_caja_cm', parseMedidas(e.target.value))} /></div>
+      </div>
+      <label style={{ fontSize: 13 }}><input type="checkbox" checked={!!c.verificado} onChange={e => set('verificado', e.target.checked)} /> Verifiqué estos datos</label>
+
+      <details style={{ marginTop: 14 }}>
+        <summary style={{ cursor: 'pointer', fontSize: 13 }}>Leer otra cotización con IA</summary>
+        <textarea className="form-input cz-textarea" style={{ marginTop: 8 }} value={texto} onChange={e => setTexto(e.target.value)} placeholder="Pegá el texto de la ficha o del chat con el proveedor" />
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+          <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={e => setArchivo(e.target.files?.[0] || null)} />
+          <button className="btn-sm primary" disabled={leyendo || (!texto.trim() && !archivo)} onClick={extraer}>{leyendo ? 'Leyendo…' : 'Extraer'}</button>
+        </div>
+      </details>
+    </Seccion>
+  )
+}
+
+// ── Mercado ─────────────────────────────────────────────────────────────────
+export function Mercado({ candidato, observaciones, onCambio }) {
+  const showToast = useToast()
+  const [links, setLinks] = useState('')
+  const [enriqueciendo, setEnriqueciendo] = useState(false)
+  const [comp, setComp] = useState({ precio: '', vendidos: '', internacional: false })
+  const [nubi, setNubi] = useState('')
+  const comparables = observaciones.filter(o => o.tipo === 'comparable')
+  const demanda = observaciones.filter(o => ['mensual', 'delta', 'acumulado'].includes(o.tipo))
+  const origen = observaciones.filter(o => o.tipo === 'precio_origen')
+
+  const enriquecer = async () => {
+    setEnriqueciendo(true)
+    try {
+      const r = await apiCazador('enriquecer', { candidato_id: candidato.id, links_mla: links.split(/\s+/).filter(Boolean) })
+      showToast(`${r.comparables} comparables de MLA agregadas`, 'success')
+      for (const a of r.avisos || []) showToast(a, 'info')
+      setLinks('')
+      onCambio()
+    } catch (err) { showToast(err.message, 'error') } finally { setEnriqueciendo(false) }
+  }
+  const agregar = async fila => {
+    try { await agregarObservacion({ candidato_id: candidato.id, ...fila }); onCambio() } catch (err) { showToast(err.message, 'error') }
+  }
+
+  return (
+    <Seccion titulo="Mercado en Argentina">
+      {origen.length > 0 && (
+        <div className="cz-fuente" style={{ marginBottom: 8 }}>
+          Precio en origen: {origen.slice(0, 3).map(o => `${o.site_id} ${o.moneda} ${fmt(Number(o.precio), 0)}`).join(' · ')}
+        </div>
+      )}
+      <div className="form-group">
+        <label className="form-label">Links de publicaciones comparables en ML Argentina (opcional)</label>
+        <textarea className="form-input" rows={2} value={links} onChange={e => setLinks(e.target.value)} placeholder="Un link por línea" />
+        <div style={{ marginTop: 6 }}>
+          <button className="btn-sm primary" disabled={enriqueciendo} onClick={enriquecer}>{enriqueciendo ? 'Buscando…' : 'Buscar en ML (catálogo y competencia)'}</button>
+        </div>
+      </div>
+
+      <table className="cz-table">
+        <thead><tr><th>Comparable</th><th className="cz-num">Precio</th><th className="cz-num">Vendidos</th><th>Fuente</th></tr></thead>
+        <tbody>
+          {comparables.slice(0, 20).map(o => (
+            <tr key={o.id}>
+              <td>{o.metricas?.titulo || o.ref_externa || 'Manual'}{o.metricas?.internacional ? ' · internacional' : ''}{o.metricas?.full ? ' · Full' : ''}</td>
+              <td className="cz-num">{fmtARS(Number(o.precio))}</td>
+              <td className="cz-num">{o.valor != null ? `+${fmt(Number(o.valor))}` : '—'}</td>
+              <td className="cz-fuente">{o.fuente} · {new Date(o.observado_at).toLocaleDateString('es-AR')}</td>
+            </tr>
+          ))}
+          {!comparables.length && <tr><td colSpan={4} className="cz-fuente">Sin comparables todavía</td></tr>}
+        </tbody>
+      </table>
+
+      <div className="form-row" style={{ marginTop: 12, alignItems: 'end' }}>
+        <div className="form-group"><label className="form-label">Precio comparable ($)</label><input className="form-input mono" type="number" value={comp.precio} onChange={e => setComp({ ...comp, precio: e.target.value })} /></div>
+        <div className="form-group"><label className="form-label">Vendidos (+N)</label><input className="form-input mono" type="number" value={comp.vendidos} onChange={e => setComp({ ...comp, vendidos: e.target.value })} /></div>
+        <div className="form-group"><label style={{ fontSize: 13 }}><input type="checkbox" checked={comp.internacional} onChange={e => setComp({ ...comp, internacional: e.target.checked })} /> Internacional</label></div>
+        <div className="form-group"><button className="btn-sm" disabled={!comp.precio} onClick={() => { agregar({ fuente: 'manual', tipo: 'comparable', site_id: 'MLA', precio: Number(comp.precio), valor: comp.vendidos ? Number(comp.vendidos) : null, metricas: { internacional: comp.internacional } }); setComp({ precio: '', vendidos: '', internacional: false }) }}>+ Comparable</button></div>
+      </div>
+      <div className="form-row" style={{ alignItems: 'end' }}>
+        <div className="form-group"><label className="form-label">Ventas del mercado en 30 días (Nubimetrics u otra fuente)</label><input className="form-input mono" type="number" value={nubi} onChange={e => setNubi(e.target.value)} /></div>
+        <div className="form-group"><button className="btn-sm" disabled={!nubi} onClick={() => { agregar({ fuente: 'nubimetrics', tipo: 'mensual', site_id: 'MLA', valor: Number(nubi), confianza: 'alta' }); setNubi('') }}>+ Dato de demanda</button></div>
+      </div>
+      {demanda.length > 0 && (
+        <ul className="cz-list">
+          {demanda.slice(0, 8).map(o => <li key={o.id}>{o.tipo === 'mensual' ? `${fmt(Number(o.valor))} ventas en 30 días` : o.tipo === 'delta' ? `+${fmt(Number(o.valor))} en ${o.dias} días` : `+${fmt(Number(o.valor))} acumulado${o.metricas?.publicaciones ? ` en ${o.metricas.publicaciones} publicaciones` : ''}`} <span className="cz-fuente">({o.fuente}, {new Date(o.observado_at).toLocaleDateString('es-AR')})</span></li>)}
+        </ul>
+      )}
+    </Seccion>
+  )
+}
+
+// ── Análisis ────────────────────────────────────────────────────────────────
+export function Analisis({ analisis, tcInfo, unidades, setUnidades, onGuardar }) {
+  const { costeo, simulacion: s, ventasMes: v, precioVenta, reglas, puntaje, faltan } = analisis
+  return (
+    <Seccion titulo="Cotizado y simulado" extra={<button className="btn-sm primary" onClick={onGuardar}>Guardar simulación</button>}>
+      <div className="form-row" style={{ alignItems: 'end' }}>
+        <div className="form-group"><label className="form-label">Unidades del lote</label>
+          <input className="form-input mono" type="number" value={unidades ?? ''} onChange={e => setUnidades(e.target.value ? Number(e.target.value) : null)} placeholder="MOQ" /></div>
+        <div className="form-group"><div className="cz-fuente">TC {tcInfo.tipo}: {tcInfo.valor ? fmtARS(tcInfo.valor) : 'sin dato'} ({tcInfo.fuente})</div></div>
+      </div>
+      {faltan.length > 0 && <div className="cz-aviso" style={{ marginBottom: 12 }}>Falta: {faltan.join(', ')}</div>}
+
+      {costeo.ok && (
+        <table className="cz-table" style={{ marginBottom: 12 }}>
+          <thead><tr><th>Envío</th><th className="cz-num">Costo neto/u</th><th className="cz-num">Desembolso total</th><th className="cz-num">Créditos fiscales</th><th>Tiempo</th></tr></thead>
+          <tbody>
+            {['courier', 'maritimo'].map(m => (
+              <tr key={m} style={costeo.recomendado === m ? { fontWeight: 600 } : undefined}>
+                <td>{m === 'courier' ? 'Courier' : 'Marítimo LCL'}{costeo.recomendado === m ? ' ✓' : ''}</td>
+                <td className="cz-num">{fmtARS(costeo[m].costoUnitNetoARS)}</td>
+                <td className="cz-num">{fmtARS(costeo[m].desembolsoARS)}</td>
+                <td className="cz-num">{fmtUSD(costeo[m].creditosFiscalesUSD)}</td>
+                <td>{costeo[m].tiempo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="cz-kpis">
+        <Kpi label="Precio de venta" value={precioVenta.valor ? fmtARS(precioVenta.valor) : '—'} fuente={precioVenta.fuente ? `${precioVenta.fuente} (confianza ${precioVenta.confianza})` : null} />
+        <Kpi label="Ventas por mes (lote)" value={<span className="cz-rango">{v.base == null ? '—' : `${v.pesimista} · ${v.base} · ${v.optimista}`}</span>} fuente={v.base == null ? v.metodo : `pesimista · base · optimista — confianza ${v.confianza}`} />
+        {s.ok && <>
+          <Kpi label="Margen sobre precio" value={pct(s.margen.margenSPrecio)} fuente={`${fmtARS(s.margen.margen)} por unidad, sin IVA`} />
+          <Kpi label="Margen sobre costo" value={<>{pct(s.margen.margenSCosto)} <span className={`cz-badge ${s.margen.estado.toLowerCase()}`}>{s.margen.estado}</span></>} />
+          <Kpi label="Capital inmovilizado" value={fmtARS(s.capitalInmovilizadoARS)} fuente={`${s.unidades} u por ${s.modo === 'courier' ? 'courier' : 'marítimo'}`} />
+          <Kpi label="Meses para vender" value={s.mesesParaVender?.base ? fmt(s.mesesParaVender.base, 1) : '—'} fuente={s.mesesParaVender?.pesimista ? `entre ${fmt(s.mesesParaVender.optimista, 1)} y ${fmt(s.mesesParaVender.pesimista, 1)}` : null} />
+          <Kpi label="Retorno del lote" value={pct(s.roiLotePct)} fuente={s.roiMensualPct != null ? `${pct(s.roiMensualPct)} por mes en el escenario base` : null} />
+          <Kpi label="Equilibrio" value={s.puntoEquilibrioU != null ? `${s.puntoEquilibrioU} u` : '—'} fuente={s.tcEquilibrio ? `TC de equilibrio ${fmtARS(s.tcEquilibrio)}` : null} />
+        </>}
+      </div>
+      {v.base != null && <div className="cz-fuente" style={{ marginTop: 6 }}>{v.metodo}. Fuentes: {v.fuentes.join('; ')}</div>}
+
+      {s.ok && (
+        <table className="cz-table" style={{ marginTop: 12 }}>
+          <thead><tr><th>Tipo de cambio</th><th className="cz-num">Margen/u</th><th className="cz-num">Sobre precio</th><th>Estado</th></tr></thead>
+          <tbody>{s.sensibilidadTC.map(x => (
+            <tr key={x.deltaPct}><td>{x.deltaPct > 0 ? '+' : ''}{x.deltaPct}% ({fmtARS(x.tc)})</td><td className="cz-num">{fmtARS(x.margen)}</td><td className="cz-num">{pct(x.margenSPrecio)}</td><td><span className={`cz-badge ${x.estado.toLowerCase()}`}>{x.estado}</span></td></tr>
+          ))}</tbody>
+        </table>
+      )}
+
+      <div className="cz-grid2" style={{ marginTop: 14 }}>
+        <div>
+          <div className="form-label">Reglas duras {reglas.pasa ? '· pasa' : '· no pasa'}</div>
+          <ul className="cz-list">
+            {reglas.excluidoPor.map(r => <li key={r.clave} style={{ color: 'var(--neg)' }}>✕ {r.mensaje}</li>)}
+            {reglas.marcas.map(r => <li key={r.clave} style={{ color: 'var(--warn)' }}>⚠ {r.mensaje}</li>)}
+            {reglas.cumple.map(r => <li key={r.clave}>✓ {r.mensaje}</li>)}
+            {reglas.sinDato.length > 0 && <li className="cz-fuente">Sin dato para {reglas.sinDato.length} reglas</li>}
+          </ul>
+        </div>
+        <div>
+          <div className="form-label">Puntaje {puntaje.total ?? '—'} <span className="cz-fuente">(cobertura {puntaje.cobertura}%)</span></div>
+          {puntaje.criterios.map(c => (
+            <div key={c.clave} className="cz-criterio">
+              <span>{c.nombre} <span className="cz-fuente">· peso {c.peso} · {c.porque}</span></span>
+              <span className="cz-num">{c.valor ?? '—'}</span>
+              <div className="cz-barra"><span style={{ width: `${c.valor ?? 0}%` }} /></div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Seccion>
+  )
+}
+
+// ── Evaluación IA ───────────────────────────────────────────────────────────
+export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
+  const r = evaluacion?.resultado
+  return (
+    <Seccion titulo="Evaluación con IA" extra={<button className="btn-sm primary" disabled={evaluando} onClick={onEvaluar}>{evaluando ? 'Evaluando…' : r ? 'Volver a evaluar' : 'Evaluar con IA'}</button>}>
+      {!r && <div className="cz-fuente">La IA lee el análisis, tu perfil, tus reglas y tus decisiones parecidas. Recomienda; la decisión es tuya.</div>}
+      {r && (
+        <>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ fontSize: 20 }}>{r.puntaje}</strong><BadgeRecomendacion valor={r.recomendacion} />
+            <span className="cz-fuente">{evaluacion.modelo} · {new Date(evaluacion.created_at || Date.now()).toLocaleString('es-AR')}{evaluacion.costo_usd != null ? ` · US$${Number(evaluacion.costo_usd).toFixed(3)}` : ''}</span>
+          </div>
+          <p style={{ margin: '0 0 10px', fontSize: 14 }}>{r.resumen}</p>
+          <div className="cz-grid2">
+            <div><div className="form-label">Fortalezas</div><ul className="cz-list">{r.fortalezas.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+            <div><div className="form-label">Riesgos</div><ul className="cz-list">{r.riesgos.map((x, i) => <li key={i}>{x.riesgo} <span className="cz-fuente">({x.severidad})</span></li>)}</ul></div>
+            <div><div className="form-label">Preguntas para el proveedor</div><ul className="cz-list">{r.preguntas_proveedor.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+            <div>
+              <div className="form-label">NCM sugerido</div>
+              <div style={{ fontSize: 13 }}>{r.ncm_sugerido ? `${r.ncm_sugerido.codigo} — ${r.ncm_sugerido.descripcion} (confianza ${r.ncm_sugerido.confianza}, a confirmar con el despachante)` : '—'}</div>
+              {r.datos_faltantes.length > 0 && <><div className="form-label" style={{ marginTop: 8 }}>Datos que faltan</div><ul className="cz-list">{r.datos_faltantes.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+            </div>
+          </div>
+          <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer', fontSize: 13 }}>Explicación completa</summary><p style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{r.explicacion}</p></details>
+        </>
+      )}
+    </Seccion>
+  )
+}
+
+// ── Decisión ────────────────────────────────────────────────────────────────
+export function Decision({ candidato, decisiones, recomendacionIa, onDecidir }) {
+  const [d, setD] = useState(null)
+  const [motivo, setMotivo] = useState('otro')
+  const [texto, setTexto] = useState('')
+  const [cantidad, setCantidad] = useState('')
+  return (
+    <Seccion titulo="Decisión">
+      <div className="cz-decision">
+        {DECISIONES.map(x => <button key={x.id} className={`btn-sm ${x.id === 'descartar' ? 'danger' : ''} ${d === x.id ? 'sel' : ''}`} onClick={() => setD(x.id)}>{x.recomendacion}. {x.nombre}</button>)}
+      </div>
+      {d && (
+        <div className="form-row" style={{ marginTop: 12, alignItems: 'end' }}>
+          <div className="form-group"><label className="form-label">Motivo</label>
+            <select className="form-input" value={motivo} onChange={e => setMotivo(e.target.value)}>{Object.entries(MOTIVOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
+          <div className="form-group" style={{ flex: 2 }}><label className="form-label">Detalle</label><input className="form-input" value={texto} onChange={e => setTexto(e.target.value)} placeholder="Por qué (alimenta el criterio de la IA)" /></div>
+          {['traer', 'testear'].includes(d) && <div className="form-group"><label className="form-label">Cantidad de prueba</label><input className="form-input mono" type="number" value={cantidad} onChange={e => setCantidad(e.target.value)} /></div>}
+          <div className="form-group"><button className="btn-sm primary" onClick={() => { onDecidir({ decision: d, motivoCodigo: motivo, motivoTexto: texto, cantidadPrueba: cantidad ? Number(cantidad) : null, recomendacionIa }); setD(null); setTexto('') }}>Confirmar</button></div>
+        </div>
+      )}
+      {decisiones.length > 0 && (
+        <ul className="cz-list" style={{ marginTop: 12 }}>
+          {decisiones.map(x => <li key={x.id}>{new Date(x.created_at).toLocaleDateString('es-AR')}: <strong>{DECISIONES.find(y => y.id === x.decision)?.nombre}</strong> · {MOTIVOS[x.motivo_codigo]}{x.motivo_texto ? ` — ${x.motivo_texto}` : ''}{x.origen === 'planilla' ? ' (planilla)' : ''}</li>)}
+        </ul>
+      )}
+    </Seccion>
+  )
+}
+
+// ── Contenedor ──────────────────────────────────────────────────────────────
+export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
+  const showToast = useToast()
+  const [data, setData] = useState(null)
+  const [ctx, setCtx] = useState({ perfil: null, reglas: [], ncm: [] })
+  const [unidades, setUnidades] = useState(null)
+  const [evaluando, setEvaluando] = useState(false)
+
+  const recargar = () => cargarCandidato(id).then(setData).catch(err => showToast(err.message, 'error'))
+  useEffect(() => { recargar() }, [id])
+  useEffect(() => {
+    Promise.all([cargarPerfil(), cargarReglas(), cargarNcm()])
+      .then(([perfil, reglas, ncm]) => setCtx({ perfil, reglas, ncm }))
+      .catch(() => {})
+  }, [])
+
+  const s = supuestosEfectivos(ctx.perfil)
+  const tcInfo = s.tc
+    ? { tipo: s.tipoTc, valor: Number(s.tc), fuente: 'fijado en el perfil' }
+    : { tipo: s.tipoTc, valor: tcRates?.[s.tipoTc] ?? null, fuente: `dolarapi, ${new Date().toLocaleDateString('es-AR')}` }
+
+  const ncmFila = useMemo(() => {
+    const codigo = data?.candidato?.ncm
+    if (!codigo) return null
+    return ctx.ncm.find(n => n.ncm === codigo && n.org_id) || ctx.ncm.find(n => n.ncm === codigo) || null
+  }, [data?.candidato?.ncm, ctx.ncm])
+
+  const analisis = useMemo(() => data && analizarDesdeFilas({
+    candidato: data.candidato, cotizacion: data.cotizaciones[0], observaciones: data.observaciones,
+    perfil: ctx.perfil, ncm: ncmFila, reglas: ctx.reglas, unidades: unidades ?? undefined, tc: tcInfo.valor,
+  }), [data, ctx, ncmFila, unidades, tcInfo.valor])
+
+  if (!data) return <div className="cz-detalle"><div className="cz-detalle-body">Cargando…</div></div>
+  const { candidato, cotizaciones, observaciones, evaluaciones, decisiones } = data
+
+  const guardarCandidato = async cambios => {
+    try { await actualizarCandidato(candidato.id, cambios); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }
+  }
+  const evaluar = async () => {
+    setEvaluando(true)
+    try {
+      const r = await apiCazador('evaluar', { candidato_id: candidato.id, tc: tcInfo.valor, unidades: unidades ?? undefined })
+      showToast(r.evaluacion._cache ? 'Evaluación sin cambios (de la caché)' : `Evaluado (US$${r.evaluacion._costoUsd?.toFixed(3)})`, 'success')
+      await recargar(); onCambio()
+    } catch (err) { showToast(err.message, 'error') } finally { setEvaluando(false) }
+  }
+
+  return (
+    <div className="cz-detalle" role="dialog" aria-label={candidato.titulo}>
+      <div className="cz-detalle-head">
+        <div style={{ flex: 1 }}>
+          <input className="form-input" style={{ fontSize: 17, fontWeight: 700 }} defaultValue={candidato.titulo} onBlur={e => e.target.value !== candidato.titulo && guardarCandidato({ titulo: e.target.value })} />
+          <div className="cz-card-meta" style={{ marginTop: 6 }}>
+            <select className="form-input" style={{ width: 'auto', padding: '2px 6px' }} value={candidato.etapa} onChange={e => guardarCandidato({ etapa: e.target.value })}>
+              {ETAPAS.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+            </select>
+            <span className="cz-badge">{candidato.estado.replace('_', ' ')}</span>
+            <BadgeRecomendacion valor={candidato.recomendacion} />
+            {candidato.url_origen && <a href={candidato.url_origen} target="_blank" rel="noreferrer noopener">Ver origen ↗</a>}
+          </div>
+        </div>
+        <button className="btn-sm danger" onClick={async () => { if (window.confirm('¿Borrar este candidato y todo su historial?')) { await borrarCandidato(candidato.id); onCambio(); onClose() } }}>Borrar</button>
+        <button className="modal-close" onClick={onClose} aria-label="Cerrar">×</button>
+      </div>
+      <div className="cz-detalle-body">
+        <Ficha candidato={candidato} ncmFila={ncmFila} onGuardar={guardarCandidato} />
+        <Cotizacion candidato={candidato} cotizacion={cotizaciones[0]} onGuardada={async () => { await recargar(); onCambio() }} />
+        <Mercado candidato={candidato} observaciones={observaciones} onCambio={recargar} />
+        <Analisis analisis={analisis} tcInfo={tcInfo} unidades={unidades} setUnidades={setUnidades}
+          onGuardar={async () => {
+            try { await guardarSimulacion({ candidato, cotizacionId: cotizaciones[0]?.id, analisis, unidades: analisis.supuestos.unidades }); showToast('Simulación guardada', 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }
+          }} />
+        <EvaluacionIA evaluacion={evaluaciones[0]} onEvaluar={evaluar} evaluando={evaluando} />
+        <Decision candidato={candidato} decisiones={decisiones} recomendacionIa={evaluaciones[0]?.recomendacion}
+          onDecidir={async args => { try { await decidir({ candidato, ...args }); showToast(`Decisión: ${RECOMENDACIONES[DECISIONES.find(x => x.id === args.decision).recomendacion]}`, 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') } }} />
+      </div>
+    </div>
+  )
+}

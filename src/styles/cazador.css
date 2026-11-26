@@ -1,0 +1,60 @@
+/* Cazador de productos — usa los tokens de kyrax.css (claro y oscuro) */
+
+.cz-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.cz-toolbar .grow { flex: 1; }
+.cz-tabs { display: inline-flex; background: var(--bg-alt); border-radius: var(--radius-sm); padding: 3px; gap: 2px; }
+.cz-tab { border: 0; background: transparent; padding: 6px 12px; border-radius: 5px; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+.cz-tab.active { background: var(--bg-card); color: var(--ink); box-shadow: var(--shadow-sm); font-weight: 600; }
+
+/* Tablero */
+.cz-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.cz-col { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 160px; }
+.cz-col-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-mute); display: flex; justify-content: space-between; margin-bottom: 8px; }
+.cz-card { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 8px; cursor: pointer; text-align: left; width: 100%; color: var(--ink); font: inherit; }
+.cz-card:hover { border-color: var(--brand-mid); }
+.cz-card-title { font-size: 13px; font-weight: 600; line-height: 1.3; margin-bottom: 6px; }
+.cz-card-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11px; color: var(--ink-mute); }
+
+.cz-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--bg-alt); color: var(--ink-soft); }
+.cz-badge.r1 { background: var(--pos-bg); color: var(--pos); }
+.cz-badge.r2 { background: var(--brand-light); color: var(--brand); }
+.cz-badge.r3 { background: var(--warn-bg); color: var(--warn); }
+.cz-badge.r4 { background: var(--neg-bg); color: var(--neg); }
+.cz-badge.ok { background: var(--pos-bg); color: var(--pos); }
+.cz-badge.riesgoso { background: var(--warn-bg); color: var(--warn); }
+.cz-badge.perdiendo { background: var(--neg-bg); color: var(--neg); }
+
+/* Tabla */
+.cz-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cz-table th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--ink-mute); padding: 8px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; white-space: nowrap; }
+.cz-table td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cz-table tr.clic { cursor: pointer; }
+.cz-table tr.clic:hover td { background: var(--bg-soft); }
+.cz-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Detalle */
+.cz-detalle { position: fixed; inset: 0 0 0 auto; width: min(980px, 100vw); background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); z-index: 60; overflow-y: auto; }
+.cz-detalle-head { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 20px; display: flex; gap: 12px; align-items: flex-start; z-index: 1; }
+.cz-detalle-body { padding: 16px 20px 40px; display: grid; gap: 16px; }
+.cz-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.cz-fuente { font-size: 11px; color: var(--ink-mute); margin-top: 2px; }
+.cz-rango { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cz-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.cz-kpi { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; }
+.cz-kpi-label { font-size: 11px; color: var(--ink-mute); text-transform: uppercase; letter-spacing: .03em; }
+.cz-kpi-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.cz-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+.cz-aviso { background: var(--warn-bg); color: var(--warn); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 13px; }
+.cz-error { background: var(--neg-bg); color: var(--neg); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 13px; }
+.cz-criterio { display: grid; grid-template-columns: 1fr 48px; gap: 2px 10px; font-size: 13px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.cz-barra { grid-column: 1 / -1; height: 4px; background: var(--bg-alt); border-radius: 2px; overflow: hidden; }
+.cz-barra > span { display: block; height: 100%; background: var(--brand-mid); }
+.cz-decision { display: flex; gap: 8px; flex-wrap: wrap; }
+.cz-decision .btn-sm.sel { outline: 2px solid var(--brand-mid); }
+.cz-escalones input { width: 90px; }
+.cz-textarea { width: 100%; min-height: 160px; font-family: var(--font-mono); font-size: 12px; }
+
+@media (max-width: 720px) {
+  .cz-detalle-body { padding: 12px 16px 32px; }
+  .cz-detalle-head { padding: 12px 16px; }
+}

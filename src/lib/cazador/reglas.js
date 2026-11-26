@@ -90,7 +90,8 @@ export function evaluarReglas(reglas = REGLAS_POR_DEFECTO, ctx = {}) {
     const out = evaluar(r.valor, ctx)
     if (out == null) { res.sinDato.push({ clave: r.clave, mensaje: 'Falta el dato para evaluarla' }); continue }
     const item = { clave: r.clave, mensaje: out.mensaje, modo: r.modo }
-    if (out.ok) res.cumple.push(item)
+    // Las reglas apagadas por valor (p. ej. lista vacía) no se listan como cumplidas
+    if (out.ok) { if (out.mensaje) res.cumple.push(item) }
     else if (r.modo === 'excluir') { res.excluidoPor.push(item); res.pasa = false }
     else res.marcas.push(item)
   }

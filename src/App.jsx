@@ -18,6 +18,7 @@ import PLMensualPanel from './components/PLMensualPanel.jsx'
 import LoginPage from './components/LoginPage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import PendingActivation from './components/PendingActivation.jsx'
+import CazadorPanel from './components/cazador/CazadorPanel.jsx'
 import { calcularComparativa, DEFAULTS } from './lib/calculations.js'
 import { saveSimulacion, addProducto } from './lib/db.js'
 import { claimMeliConnection, refreshMeliConnectionStatus } from './lib/meli.js'
@@ -191,6 +192,7 @@ function AppInner() {
 
           {view === 'dashboard' && <ErrorBoundary label="Dashboard de Salud"><DashboardSaludPanel onNavigate={setView} /></ErrorBoundary>}
           {view === 'plmensual' && <ErrorBoundary label="P&L Mensual"><PLMensualPanel onNavigate={setView} /></ErrorBoundary>}
+          {view === 'cazador' && <ErrorBoundary label="Cazador de productos"><CazadorPanel tcRates={tcRates} /></ErrorBoundary>}
 
           {view === 'cotizador' && (
             <ErrorBoundary label="Cotizador">
