@@ -93,7 +93,7 @@ export function decisionDeTexto({ recomendacion, seleccionado }) {
 const PATRONES_MOTIVO = [
   ['sin_demanda', /sin (demanda|ventas)|no hay evidencia|nadie vende/],
   ['moq', /moq/],
-  ['intervencion', /enacom|homolog|certific|anmat|inal/],
+  ['intervencion', /enacom|homolog|certific|anmat|\binal\b/],
   ['marca', /marca|licencia|copia/],
   ['competencia_internacional', /internacional/],
   ['margen', /margen|pierde plata|fob (muy )?alto/],
