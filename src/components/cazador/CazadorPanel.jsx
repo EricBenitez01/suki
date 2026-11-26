@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import '../../styles/cazador.css'
 import { useToast } from '../../contexts/ToastContext.jsx'
-import { listarCandidatos } from '../../lib/cazador/db.js'
+import { listarCandidatos, cargarPerfil, gastoIa } from '../../lib/cazador/db.js'
 import { ETAPAS } from '../../lib/cazador/perfil.js'
 import NuevoCandidatoModal from './NuevoCandidatoModal.jsx'
 import CandidatoDetalle from './CandidatoDetalle.jsx'
 import PerfilReglas from './PerfilReglas.jsx'
 import BarridosPanel from './BarridosPanel.jsx'
 import AprendizajePanel from './AprendizajePanel.jsx'
+import BienvenidaCazador from './BienvenidaCazador.jsx'
 
 import { BadgeRecomendacion } from './comunes.jsx'
 
@@ -99,7 +100,14 @@ export default function CazadorPanel({ tcRates }) {
     .catch(err => showToast(`No se pudieron cargar los candidatos: ${err.message}`, 'error'))
     .finally(() => setCargando(false))
 
-  useEffect(() => { recargar() }, [])
+  // Primera vez (sin perfil) → bienvenida. Plan sin Cazador → aviso (el servidor lo bloquea igual).
+  const [perfilCargado, setPerfilCargado] = useState(null)
+  const [sinPlan, setSinPlan] = useState(false)
+  useEffect(() => {
+    recargar()
+    cargarPerfil().then(p => setPerfilCargado(p ? 'si' : 'no')).catch(() => setPerfilCargado('si'))
+    gastoIa().catch(err => { if (err.code === 'plan_sin_cazador') setSinPlan(true) })
+  }, [])
 
   const visibles = candidatos.filter(c => filtro === 'todos' || (filtro === 'activos' ? c.estado !== 'descartado' : c.estado === filtro))
 
@@ -112,6 +120,15 @@ export default function CazadorPanel({ tcRates }) {
         </div>
       </div>
 
+      {sinPlan && (
+        <div className="cz-aviso" style={{ marginBottom: 16 }}>
+          Tu plan no incluye el Cazador de productos. <a href="/landing/cazador.html" target="_blank" rel="noreferrer">Conocé el plan Cazador</a>
+        </div>
+      )}
+
+      {perfilCargado === 'no' && !sinPlan && !cargando && !candidatos.length
+        ? <BienvenidaCazador onListo={() => setPerfilCargado('si')} />
+        : <>
       <div className="cz-toolbar">
         <div className="cz-tabs">
           {[['tablero', 'Tablero'], ['tabla', 'Tabla'], ['barridos', 'Barridos'], ['aprendizaje', 'Aprendizaje'], ['perfil', 'Perfil y reglas']].map(([id, nombre]) => (
@@ -144,6 +161,8 @@ export default function CazadorPanel({ tcRates }) {
       )}
       {tab === 'tablero' && candidatos.length > 0 && <Tablero candidatos={visibles} onAbrir={setAbierto} />}
       {tab === 'tabla' && candidatos.length > 0 && <TablaCandidatos candidatos={visibles} onAbrir={setAbierto} />}
+
+      </>}
 
       {nuevo && (
         <NuevoCandidatoModal

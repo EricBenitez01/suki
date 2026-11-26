@@ -8,6 +8,7 @@ import { SUPUESTOS_POR_DEFECTO, PERFIL_MD_EJEMPLO, MODELOS_EVALUACION, supuestos
 import { REGLAS_POR_DEFECTO } from '../../lib/cazador/reglas.js'
 import { PESOS_POR_DEFECTO, NOMBRES_CRITERIOS } from '../../lib/cazador/puntaje.js'
 import { filasDePlanilla } from '../../lib/cazador/importar.js'
+import { NOMBRES_PLAN } from '../../lib/cazador/planes.js'
 
 const NOMBRES_REGLAS = {
   margen_min_s_precio: 'Margen mínimo sobre precio (%)',
@@ -91,7 +92,8 @@ function Perfil() {
               {MODELOS_EVALUACION.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
           <div className="form-group"><label className="form-label">Tope mensual de IA (US$)</label>
             <input className="form-input mono" type="number" value={s.topeIaUsd ?? ''} onChange={e => set('topeIaUsd', num(e.target.value))} />
-            {gasto && <div className="form-hint">Este mes: US${gasto.gastoMesUsd.toFixed(2)} de US${gasto.topeUsd}</div>}</div>
+            {gasto && <div className="form-hint">Este mes: US${gasto.gastoMesUsd.toFixed(2)} de US${gasto.topeUsd}{gasto.plan ? ` (tope del plan ${NOMBRES_PLAN[gasto.plan] || gasto.plan}: US$${gasto.limites?.topeIaUsd ?? '—'})` : ''}</div>}
+            {gasto?.limites && <div className="form-hint">Evaluaciones: {gasto.uso?.evaluacion || 0} de {gasto.limites.evaluacionesMes ?? '∞'} · Lecturas de cotizaciones: {gasto.uso?.extraccion || 0} de {gasto.limites.extraccionesMes ?? '∞'}</div>}</div>
         </div>
       </div>
     </div>
