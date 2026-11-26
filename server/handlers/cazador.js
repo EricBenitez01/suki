@@ -15,6 +15,7 @@ import * as ml from '../cazador/ml.js'
 import { analizarDesdeFilas, reglasDeFilas } from '../../src/lib/cazador/entrada.js'
 import { supuestosEfectivos, MODELOS_EVALUACION } from '../../src/lib/cazador/perfil.js'
 import { seguimientoDesdeOrdenes } from '../../src/lib/cazador/aprendizaje.js'
+import { limitesDe, topeIaEfectivo, NOMBRES_PLAN } from '../../src/lib/cazador/planes.js'
 
 const MAX_ARCHIVO_BYTES = 8 * 1024 * 1024
 
@@ -82,7 +83,8 @@ async function extraer({ body, usuario, datos, ia }) {
   }
   const perfil = await datos.perfilVigente()
   const s = supuestosEfectivos(perfil)
-  const { datos: x, costoUsd } = await ia(datos).extraer({ orgId: usuario.orgId, contenido: { texto, archivo }, topeUsd: s.topeIaUsd, candidatoId: candidato_id })
+  await exigirCupoPlan({ usuario, datos, operacion: 'extraccion' })
+  const { datos: x, costoUsd } = await ia(datos).extraer({ orgId: usuario.orgId, contenido: { texto, archivo }, topeUsd: topeIaEfectivo(usuario.plan, s.topeIaUsd), candidatoId: candidato_id })
 
   let candidato = candidato_id ? await datos.candidato(candidato_id) : null
   if (!candidato) {
@@ -176,10 +178,11 @@ async function evaluar({ body, usuario, datos, ia }) {
     decisiones_parecidas: parecidas.map(d => ({ producto: d.candidato?.titulo, decision: d.decision, motivo: d.motivo_codigo, detalle: d.motivo_texto })),
   }
 
+  await exigirCupoPlan({ usuario, datos, operacion: 'evaluacion' })
   const modelo = MODELOS_EVALUACION.includes(s.modeloEvaluacion) ? s.modeloEvaluacion : MODELOS_EVALUACION[0]
   const evaluacion = await ia(datos).evaluar({
     orgId: usuario.orgId, candidatoId: candidato_id, paquete, perfilMd: perfil?.contenido_md, reglas: reglasDeFilas(reglas),
-    modelo, topeUsd: s.topeIaUsd,
+    modelo, topeUsd: topeIaEfectivo(usuario.plan, s.topeIaUsd),
   })
   await datos.actualizarCandidato(candidato_id, {
     analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
@@ -230,7 +233,24 @@ async function seguimiento({ body, usuario, datos, meli }) {
 async function estadoIA({ datos, usuario }) {
   const perfil = await datos.perfilVigente()
   const s = supuestosEfectivos(perfil)
-  return { gastoMesUsd: await datos.gastoIaMes(usuario.orgId), topeUsd: s.topeIaUsd, modeloEvaluacion: s.modeloEvaluacion }
+  return {
+    gastoMesUsd: await datos.gastoIaMes(usuario.orgId),
+    topeUsd: topeIaEfectivo(usuario.plan, s.topeIaUsd),
+    modeloEvaluacion: s.modeloEvaluacion,
+    plan: usuario.plan,
+    limites: limitesDe(usuario.plan),
+    uso: await datos.usoMes(usuario.orgId),
+  }
+}
+
+// Límite mensual de llamadas a la IA según el plan
+async function exigirCupoPlan({ usuario, datos, operacion }) {
+  const limite = limitesDe(usuario.plan)[operacion === 'evaluacion' ? 'evaluacionesMes' : 'extraccionesMes']
+  if (limite == null) return
+  const uso = (await datos.usoMes(usuario.orgId))[operacion] || 0
+  if (uso >= limite) {
+    throw new HttpError(402, `Llegaste a las ${limite} ${operacion === 'evaluacion' ? 'evaluaciones' : 'lecturas de cotizaciones'} del mes de tu plan ${NOMBRES_PLAN[usuario.plan] || usuario.plan}`, { code: 'plan_limite' })
+  }
 }
 
 const ACCIONES = {
@@ -261,6 +281,9 @@ export function handlerCazador(deps = {}) {
       if (!accion) throw new HttpError(404, 'Acción desconocida')
       exigirMetodo(req, accion.metodo)
       const usuario = await d.usuario(req)
+      if (!limitesDe(usuario.plan).cazador) {
+        throw new HttpError(402, 'Tu plan no incluye el Cazador de productos', { code: 'plan_sin_cazador' })
+      }
       if (accion.escribe) exigirEscritura(usuario)
       const datos = d.datos(req, usuario)
       const out = await accion.fn({ body: req.body, usuario, datos, meli: d.meli(), ia: d.ia, worker: d.worker })

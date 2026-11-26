@@ -23,10 +23,10 @@ export async function usuarioDeRequest(req, db = clienteServicio()) {
   if (error || !data?.user) throw new HttpError(401, 'Sesión vencida o inválida')
   const { data: perfil, error: errPerfil } = await db
     .from('profiles')
-    .select('org_id, role, status')
+    .select('org_id, role, status, plan')
     .eq('id', data.user.id)
     .single()
   if (errPerfil || !perfil?.org_id) throw new HttpError(403, 'Tu usuario no tiene organización')
   if (perfil.status && perfil.status !== 'active') throw new HttpError(403, 'Tu cuenta todavía no está activa')
-  return { userId: data.user.id, orgId: perfil.org_id, role: perfil.role }
+  return { userId: data.user.id, orgId: perfil.org_id, role: perfil.role, plan: perfil.plan || 'starter' }
 }

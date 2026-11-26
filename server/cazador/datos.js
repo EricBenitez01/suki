@@ -70,6 +70,11 @@ export function datosCazador({ dbUsuario, dbServicio, orgId }) {
       const filas = ok(await s('cazador_costos_ia').select('costo_usd').eq('org_id', org).gte('fecha', inicioDeMes(fecha)).limit(10000))
       return (filas || []).reduce((t, f) => t + Number(f.costo_usd || 0), 0)
     },
+    // Cantidad de llamadas a la IA del mes, por operación (para los límites del plan)
+    usoMes: async (org, fecha = new Date()) => {
+      const filas = ok(await s('cazador_costos_ia').select('operacion').eq('org_id', org).gte('fecha', inicioDeMes(fecha)).limit(20000)) || []
+      return filas.reduce((acc, f) => ({ ...acc, [f.operacion]: (acc[f.operacion] || 0) + 1 }), {})
+    },
     registrarCostoIa: async fila => ok(await s('cazador_costos_ia').insert(fila).select('id').single()),
     evaluacionPorHash: async (org, hash) => ok(await s('cazador_evaluaciones_ia').select('id, resultado').eq('org_id', org).eq('input_hash', hash).maybeSingle()),
     guardarEvaluacion: async fila => ok(await s('cazador_evaluaciones_ia').upsert(fila, { onConflict: 'org_id,input_hash' }).select('id').single()),

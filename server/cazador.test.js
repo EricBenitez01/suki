@@ -176,7 +176,7 @@ describe('enriquecimiento con ML', () => {
 
 // ── handler ─────────────────────────────────────────────────────────────────
 describe('/api/cazador', () => {
-  const usuario = role => async () => ({ userId: 'u', orgId: 'org-1', role })
+  const usuario = (role, plan = 'cazador') => async () => ({ userId: 'u', orgId: 'org-1', role, plan })
 
   test('un viewer no puede ingresar candidatos', async () => {
     const res = fakeRes()
@@ -219,6 +219,7 @@ describe('/api/cazador', () => {
     const actualizaciones = []
     const datos = {
       perfilVigente: async () => null,
+      usoMes: async () => ({}),
       candidato: async () => ({ id: 3, etapa: 'detectado', peso_kg: null, intervenciones: null }),
       crearCotizacion: async f => ({ id: 11, ...f }),
       actualizarCandidato: async (id, c) => { actualizaciones.push(c); return { id, ...c } },
@@ -253,6 +254,14 @@ describe('/api/cazador', () => {
     expect(decodeURIComponent(path)).toContain('order.date_closed.from=2026-10-01T00:00:00.000-03:00')
     expect(decodeURIComponent(path)).toContain('order.date_closed.to=2026-11-01T00:00:00.000-03:00')
     expect(guardadas[0]).toMatchObject({ candidato_id: 5, mes: '2026-10-01', unidades_reales: 25, desvio_pct: 25 })
+  })
+
+  test('un plan sin Cazador recibe 402', async () => {
+    const res = fakeRes()
+    await handlerCazador({ usuario: usuario('admin', 'starter'), datos: () => ({}), meli: () => ({}), ia: () => ({}) })(
+      { method: 'POST', query: { accion: 'ingresar' }, body: { titulo: 'x' } }, res)
+    expect(res.statusCode).toBe(402)
+    expect(res.body.code).toBe('plan_sin_cazador')
   })
 
   test('acción desconocida → 404', async () => {
