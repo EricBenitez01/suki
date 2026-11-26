@@ -6,6 +6,7 @@ import { ETAPAS } from '../../lib/cazador/perfil.js'
 import NuevoCandidatoModal from './NuevoCandidatoModal.jsx'
 import CandidatoDetalle from './CandidatoDetalle.jsx'
 import PerfilReglas from './PerfilReglas.jsx'
+import BarridosPanel from './BarridosPanel.jsx'
 
 import { BadgeRecomendacion } from './comunes.jsx'
 
@@ -112,11 +113,11 @@ export default function CazadorPanel({ tcRates }) {
 
       <div className="cz-toolbar">
         <div className="cz-tabs">
-          {[['tablero', 'Tablero'], ['tabla', 'Tabla'], ['perfil', 'Perfil y reglas']].map(([id, nombre]) => (
+          {[['tablero', 'Tablero'], ['tabla', 'Tabla'], ['barridos', 'Barridos'], ['perfil', 'Perfil y reglas']].map(([id, nombre]) => (
             <button key={id} className={`cz-tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{nombre}</button>
           ))}
         </div>
-        {tab !== 'perfil' && (
+        {['tablero', 'tabla'].includes(tab) && (
           <select className="form-input" style={{ width: 'auto' }} value={filtro} onChange={e => setFiltro(e.target.value)}>
             <option value="activos">Sin descartados</option>
             <option value="todos">Todos</option>
@@ -130,8 +131,9 @@ export default function CazadorPanel({ tcRates }) {
       </div>
 
       {tab === 'perfil' && <PerfilReglas />}
+      {tab === 'barridos' && <BarridosPanel onAbrirTablero={() => { recargar(); setTab('tablero') }} />}
 
-      {tab !== 'perfil' && !cargando && !candidatos.length && (
+      {['tablero', 'tabla'].includes(tab) && !cargando && !candidatos.length && (
         <div className="empty-state">
           <div className="empty-state-icon">🔎</div>
           <div className="empty-state-title">Todavía no hay candidatos</div>

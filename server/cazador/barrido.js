@@ -12,26 +12,13 @@ import { estadisticasPrecios } from '../../src/lib/cazador/precios.js'
 import { estimarVentasMes } from '../../src/lib/cazador/demanda.js'
 import { reglasDeFilas } from '../../src/lib/cazador/entrada.js'
 import { supuestosEfectivos } from '../../src/lib/cazador/perfil.js'
+import { categoriaEnSitio, proximaEjecucion } from '../../src/lib/cazador/barridos.js'
 import * as ml from './ml.js'
 
 export const LIMITES = { palabrasPorCategoria: 8, productosPorPalabra: 2, detallesPorRun: 150, intentosMax: 3 }
 const SEMANA_MS = 7 * 24 * 3600 * 1000
 
-export function categoriaEnSitio(categoriaMla, site) {
-  return String(categoriaMla).replace(/^[A-Z]{3}/, site)
-}
-
-// Próxima ejecución semanal: el día de la semana configurado, a las 6 de Argentina (9 UTC)
-export function proximaEjecucion(barrido, desde = new Date()) {
-  if (barrido.frecuencia === 'manual') return null
-  if (barrido.frecuencia === 'diaria') return new Date(desde.getTime() + 24 * 3600 * 1000)
-  const d = new Date(desde)
-  d.setUTCHours(9, 0, 0, 0)
-  const dia = barrido.dia_semana ?? 1
-  let delta = (dia - d.getUTCDay() + 7) % 7
-  if (delta === 0 && d <= desde) delta = 7
-  return new Date(d.getTime() + delta * 24 * 3600 * 1000)
-}
+export { categoriaEnSitio, proximaEjecucion }
 
 export function planificar({ sites, categorias }) {
   const jobs = []

@@ -204,3 +204,35 @@ export async function pasarAImportacion({ candidato, cotizacion, analisis }) {
   await actualizarCandidato(candidato.id, { importacion_id: importacionId, producto_id: producto.id, etapa: 'seguimiento', estado: 'importado' })
   return { importacionId, productoId: producto.id }
 }
+
+// ── barridos y alertas ──────────────────────────────────────────────────────
+export async function listarBarridos() {
+  return ok(await supabase.from('cazador_barridos').select('*').order('created_at', { ascending: false })) || []
+}
+
+export async function guardarBarrido(fila) {
+  const { orgId: org, userId } = await orgId()
+  const { proximaEjecucion } = await import('./barridos.js')
+  const datos = { ...fila, proximo_run_at: proximaEjecucion(fila)?.toISOString() ?? null }
+  if (fila.id) {
+    const { id, org_id, created_by, created_at, updated_at, ...cambios } = datos
+    return ok(await supabase.from('cazador_barridos').update(cambios).eq('id', id).select().single())
+  }
+  return ok(await supabase.from('cazador_barridos').insert({ ...datos, org_id: org, created_by: userId }).select().single())
+}
+
+export async function borrarBarrido(id) {
+  ok(await supabase.from('cazador_barridos').delete().eq('id', id))
+}
+
+export async function listarRuns() {
+  return ok(await supabase.from('cazador_barrido_runs').select('*').order('created_at', { ascending: false }).limit(20)) || []
+}
+
+export async function listarAlertas() {
+  return ok(await supabase.from('cazador_alertas').select('*').eq('estado', 'sin_leer').order('created_at', { ascending: false }).limit(20)) || []
+}
+
+export async function marcarAlerta(id, estado = 'leida') {
+  ok(await supabase.from('cazador_alertas').update({ estado }).eq('id', id))
+}

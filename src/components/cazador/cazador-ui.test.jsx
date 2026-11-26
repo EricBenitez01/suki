@@ -6,6 +6,7 @@ import { ToastProvider } from '../../contexts/ToastContext.jsx'
 import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
 import CazadorPanel from './CazadorPanel.jsx'
 import PerfilReglas from './PerfilReglas.jsx'
+import BarridosPanel from './BarridosPanel.jsx'
 import { Ficha, Cotizacion, Mercado, Analisis, EvaluacionIA, Decision } from './CandidatoDetalle.jsx'
 
 const con = el => renderToString(<ToastProvider>{el}</ToastProvider>)
@@ -55,5 +56,8 @@ describe('interfaz del Cazador', () => {
     expect(perfil).toContain('Perfil de importador')
     expect(perfil).toContain('Margen mínimo sobre precio')
     expect(perfil).toContain('Importar la planilla')
+    const barridos = con(<BarridosPanel />)
+    expect(barridos).toContain('Correr un barrido ahora')
+    expect(barridos).toContain('Brasil')
   })
 })
