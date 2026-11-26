@@ -75,9 +75,11 @@ export async function fetchItemsDetail(ids, token) {
   const items = []
   for (let i = 0; i < ids.length; i += 20) {
     const chunk = ids.slice(i, i + 20)
-    const data = await meliGet(`/items?ids=${chunk.join(',')}`, token)
+    // /items?ids= quedó deprecado (oct 2026). En /items/bulk "code" pasa a ser "status_code"
+    const data = await meliGet(`/items/bulk?ids=${chunk.join(',')}`, token)
     for (const entry of data) {
-      if (entry.code === 200 && entry.body) items.push(entry.body)
+      const status = entry.status_code ?? entry.code
+      if (status === 200 && entry.body) items.push(entry.body)
     }
   }
   return items
@@ -118,6 +120,22 @@ export async function fetchOrders(userId, token, from, to) {
     if (offset >= total || offset >= 200) break
   }
   return orders
+}
+
+// Updates an existing ML item (typically price). itemId like "MLA1234567890"
+// body example: { price: 12345 }  → ML expects "price" in ARS as number
+export async function updateMLItem(itemId, body, token) {
+  const res = await fetch('/api/meli-update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-meli-token': token },
+    body: JSON.stringify({ path: `/items/${itemId}`, ...body }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const msg = data?.message || data?.error || `ML API error ${res.status}`
+    throw new Error(msg)
+  }
+  return data
 }
 
 export async function createMLItem(itemData, token) {

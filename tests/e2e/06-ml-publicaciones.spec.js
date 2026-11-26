@@ -16,7 +16,8 @@ test.describe('ML Publicaciones', () => {
 
   test('muestra la grilla de publicaciones con los items del mock', async ({ page }) => {
     // Con mock inyectado, debería mostrar las 5 publicaciones
-    await expect(page.locator('.ml-card, .ml-grid')).toBeVisible({ timeout: 8_000 })
+    // .ml-grid es el contenedor único; .ml-card matchea múltiples — usar grid
+    await expect(page.locator('.ml-grid')).toBeVisible({ timeout: 8_000 })
     const cards = page.locator('.ml-card')
     await expect(cards).toHaveCount(MOCK_ML_ITEMS.length, { timeout: 8_000 })
   })
@@ -47,7 +48,8 @@ test.describe('ML Publicaciones', () => {
 
   test('click en card abre el detalle del item', async ({ page }) => {
     await page.locator('.ml-card').first().click()
-    await expect(page.locator('button:has-text("Volver al catálogo ML"), .ml-detail')).toBeVisible({ timeout: 5_000 })
+    // Usar solo el botón de volver para evitar strict mode con .ml-detail
+    await expect(page.locator('button:has-text("Volver al catálogo ML")')).toBeVisible({ timeout: 5_000 })
   })
 
   test('el detalle muestra precio, stock y atributos', async ({ page }) => {
@@ -73,7 +75,8 @@ test.describe('ML Publicaciones', () => {
     if (await cargarBtn.isVisible()) {
       await cargarBtn.click()
       await expect(page.locator('.modal-box:has-text("Cargar costo")')).toBeVisible({ timeout: 5_000 })
-      await page.locator('.modal-close, button:has-text("Cancelar")').click()
+      // Scopear al modal para evitar strict mode — hay modal-close Y Cancelar
+      await page.locator('.modal-box').locator('button:has-text("Cancelar"), .modal-close').first().click()
     }
   })
 

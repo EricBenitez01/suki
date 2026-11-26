@@ -1,9 +1,19 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { calcularComparativa, DEFAULTS, fmtUSD, fmtARS, fmt } from '../lib/calculations.js'
 import { addProducto } from '../lib/productos.js'
 import * as db from '../lib/db.js'
+import { DOC_KINDS } from '../lib/db.js'
 import ConfirmModal from './ConfirmModal.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
+
+function fmtBytes(n) {
+  if (n == null) return '—'
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`
+}
+
+const DOC_KIND_LABEL = Object.fromEntries(DOC_KINDS.map(k => [k.id, k.label]))
 
 const STATUSES = [
   { id: 'cotizando',   label: 'Cotizando',      color: '#64748b' },
@@ -187,6 +197,139 @@ function ProductRow({ prod, calc, importacionId, onEdit, onDelete }) {
   )
 }
 
+function DocsSection({ importacionId }) {
+  const showToast = useToast()
+  const fileRef = useRef(null)
+  const [docs, setDocs] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [kind, setKind] = useState('factura')
+  const [uploading, setUploading] = useState(false)
+  const [busyId, setBusyId] = useState(null)
+  const [confirmDel, setConfirmDel] = useState(null)
+
+  useEffect(() => {
+    db.loadImportacionDocs(importacionId).then(d => { setDocs(d); setLoading(false) })
+  }, [importacionId])
+
+  const handleUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('El archivo supera 15 MB', 'error')
+      if (fileRef.current) fileRef.current.value = ''
+      return
+    }
+    setUploading(true)
+    try {
+      const doc = await db.uploadImportacionDoc(importacionId, file, { kind })
+      setDocs(prev => [doc, ...prev])
+      showToast('Documento subido ✓', 'success')
+    } catch (err) {
+      console.error(err)
+      showToast('No se pudo subir el documento', 'error')
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const handleOpen = async (doc) => {
+    setBusyId(doc.id)
+    try {
+      const url = await db.getImportacionDocUrl(doc.storage_path)
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (err) {
+      console.error(err)
+      showToast('No se pudo abrir el documento', 'error')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDelete = async (doc) => {
+    try {
+      await db.deleteImportacionDoc(doc)
+      setDocs(prev => prev.filter(d => d.id !== doc.id))
+      showToast('Documento eliminado', 'success')
+    } catch (err) {
+      console.error(err)
+      showToast('No se pudo eliminar', 'error')
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      {confirmDel && (
+        <ConfirmModal
+          title="Eliminar documento"
+          message={`¿Eliminar "${confirmDel.file_name}"? Esta acción no se puede deshacer.`}
+          confirmLabel="Eliminar"
+          danger
+          onConfirm={() => { handleDelete(confirmDel); setConfirmDel(null) }}
+          onCancel={() => setConfirmDel(null)}
+        />
+      )}
+      <div className="card-header">
+        <span>Documentos ({docs.length})</span>
+        <span style={{ fontSize: 11, color: 'var(--ink-mute)' }}>Factura, packing list, BL, despacho…</span>
+      </div>
+      <div className="card-body">
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: docs.length ? 14 : 0 }}>
+          <select className="form-input" value={kind} onChange={e => setKind(e.target.value)} style={{ width: 'auto', minWidth: 180 }}>
+            {DOC_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </select>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,.csv,.xlsx,.doc,.docx"
+            onChange={handleUpload}
+            style={{ display: 'none' }}
+          />
+          <button className="btn-sm primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
+            {uploading ? 'Subiendo…' : '＋ Subir documento'}
+          </button>
+        </div>
+
+        {loading ? (
+          <p style={{ fontSize: 13, color: 'var(--ink-mute)', padding: '8px 0' }}>Cargando documentos…</p>
+        ) : docs.length === 0 ? (
+          <p style={{ fontSize: 13, color: 'var(--ink-mute)', textAlign: 'center', padding: '12px 0' }}>
+            Todavía no hay documentos adjuntos.
+          </p>
+        ) : (
+          docs.map(doc => (
+            <div key={doc.id} className="import-product-row" style={{ alignItems: 'center' }}>
+              <div className="import-product-main">
+                <div className="import-product-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{
+                    fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99,
+                    background: 'var(--accent-bg)', color: 'var(--accent-ink)',
+                    textTransform: 'uppercase', letterSpacing: '0.05em',
+                  }}>
+                    {DOC_KIND_LABEL[doc.kind] || doc.kind}
+                  </span>
+                  {doc.file_name}
+                </div>
+                <div className="import-product-meta">
+                  {fmtBytes(doc.size_bytes)}
+                  {' · '}{new Date(doc.created_at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {doc.notas && ` · ${doc.notas}`}
+                </div>
+              </div>
+              <div className="import-product-actions">
+                <button className="btn-sm" disabled={busyId === doc.id} onClick={() => handleOpen(doc)} title="Ver / descargar">
+                  {busyId === doc.id ? '…' : '⬇'}
+                </button>
+                <button className="btn-sm danger" onClick={() => setConfirmDel(doc)} title="Eliminar">🗑</button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
 function ImportForm({ initial, onSave, onCancel }) {
   const importacionId = initial?.id ?? null
   const [form, setForm] = useState(initial?.form || emptyForm())
@@ -352,6 +495,20 @@ function ImportForm({ initial, onSave, onCancel }) {
           </div>
         )}
       </div>
+
+      {/* Documentos — solo disponible cuando la importación ya está guardada */}
+      {importacionId ? (
+        <DocsSection importacionId={importacionId} />
+      ) : (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-header"><span>Documentos</span></div>
+          <div className="card-body">
+            <p style={{ fontSize: 13, color: 'var(--ink-mute)', textAlign: 'center', padding: '8px 0' }}>
+              Guardá la importación para poder adjuntar facturas, packing list, BL y despacho.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

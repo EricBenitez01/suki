@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Suki — Mapa de Flujos y Casos de Prueba</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  color: #1a1a2e;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+/* ── COVER ── */
+.cover {
+  min-height: 100vh;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 55%, #0f3460 100%);
+  color: white; text-align: center; padding: 40px;
+  page-break-after: always;
+}
+.cover-logo   { font-size: 64px; font-weight: 900; letter-spacing: -3px; color: #a78bfa; margin-bottom: 6px; }
+.cover-sub    { font-size: 13px; color: #c4b5fd; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 56px; }
+.cover-badge  { display: inline-block; background: rgba(167,139,250,.2); border: 1px solid rgba(167,139,250,.4); color: #c4b5fd; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 5px 18px; border-radius: 99px; margin-bottom: 28px; }
+.cover-title  { font-size: 34px; font-weight: 800; margin-bottom: 14px; line-height: 1.2; }
+.cover-desc   { font-size: 15px; color: #c4b5fd; max-width: 520px; line-height: 1.75; margin-bottom: 60px; }
+.cover-meta   {
+  font-size: 11.5px; color: #a78bfa;
+  border-top: 1px solid rgba(167,139,250,.3);
+  padding-top: 24px; width: 100%; max-width: 500px;
+  display: flex; justify-content: space-between;
+}
+
+/* ── LAYOUT ── */
+.page { padding: 44px 52px; max-width: 820px; margin: 0 auto; }
+@media print {
+  .page { padding: 28px 36px; }
+  .section { page-break-inside: avoid; }
+}
+
+h1 {
+  font-size: 21px; font-weight: 800; color: #1a1a2e;
+  border-bottom: 3px solid #7c3aed;
+  padding-bottom: 10px; margin: 40px 0 18px;
+}
+h2 { font-size: 15px; font-weight: 700; color: #4c1d95; margin: 26px 0 10px; }
+h3 { font-size: 12px; font-weight: 700; color: #6d28d9; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
+p  { margin-bottom: 10px; color: #374151; }
+ul, ol { margin: 8px 0 12px 20px; color: #374151; }
+li { margin-bottom: 5px; }
+strong { color: #1a1a2e; }
+
+/* ── TAGS ── */
+.tag { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; margin-right: 4px; margin-bottom: 4px; }
+.tag-green  { background: #d1fae5; color: #065f46; }
+.tag-blue   { background: #dbeafe; color: #1e40af; }
+.tag-purple { background: #ede9fe; color: #5b21b6; }
+.tag-red    { background: #fee2e2; color: #991b1b; }
+.tag-yellow { background: #fef3c7; color: #92400e; }
+.tag-gray   { background: #f3f4f6; color: #374151; }
+
+/* ── CARDS ── */
+.card {
+  border: 1px solid #e5e7eb; border-radius: 10px;
+  padding: 18px 22px; margin-bottom: 14px; background: #fafafa;
+}
+.card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; flex-wrap: wrap; gap: 8px;
+}
+.card-title { font-size: 14px; font-weight: 800; color: #1a1a2e; }
+.card-meta  { font-size: 11px; color: #6b7280; }
+
+/* ── FLOW CARD ── */
+.flow-card {
+  border: 1px solid #ede9fe; border-radius: 12px;
+  padding: 20px 24px; margin-bottom: 18px;
+  background: linear-gradient(135deg, #faf5ff 0%, #f5f3ff 100%);
+  page-break-inside: avoid;
+}
+.flow-number {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: #7c3aed; color: white; font-size: 13px; font-weight: 800;
+  margin-right: 10px; flex-shrink: 0;
+}
+.flow-header {
+  display: flex; align-items: center; margin-bottom: 14px;
+}
+.flow-title { font-size: 15px; font-weight: 800; color: #1a1a2e; }
+.flow-sub   { font-size: 12px; color: #7c3aed; font-weight: 600; margin-top: 1px; }
+
+.flow-steps {
+  background: #fff; border: 1px solid #ede9fe; border-radius: 8px;
+  padding: 14px 16px; margin: 12px 0;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11.5px; color: #374151; line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.flow-meta {
+  display: flex; gap: 16px; margin-top: 12px; flex-wrap: wrap;
+}
+.flow-meta-item { font-size: 11px; color: #6b7280; }
+.flow-meta-item strong { color: #374151; }
+
+.verifica-box {
+  background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px;
+  padding: 10px 14px; margin-top: 10px; font-size: 12px; color: #166534;
+}
+.verifica-box strong { color: #14532d; }
+
+/* ── TABLE ── */
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 12px; }
+th {
+  background: #1a1a2e; color: white; text-align: left;
+  padding: 9px 12px; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+}
+td { padding: 9px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
+tr:nth-child(even) td { background: #fafafa; }
+tr:last-child td { border-bottom: none; }
+
+/* ── DEPENDENCY MAP ── */
+.dep-map {
+  background: #1e1b4b; color: #c4b5fd; border-radius: 10px;
+  padding: 20px 24px; margin: 16px 0;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px; line-height: 2;
+  white-space: pre-wrap;
+}
+.dep-map .hi  { color: #a78bfa; font-weight: 700; }
+.dep-map .dim { color: #6d7aad; }
+
+/* ── STARS ── */
+.stars { color: #7c3aed; letter-spacing: 1px; }
+.stars-gray { color: #d1d5db; }
+
+/* ── CHECKLIST ── */
+.checklist { list-style: none; margin: 0 0 12px 0; padding: 0; }
+.checklist li { padding: 5px 0; border-bottom: 1px solid #f3f4f6; display: flex; align-items: flex-start; gap: 8px; }
+.checklist li:last-child { border-bottom: none; }
+.check-icon { flex-shrink: 0; margin-top: 1px; }
+
+/* ── HIGHLIGHT BOX ── */
+.info-box  { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin: 14px 0; font-size: 12.5px; color: #1e40af; }
+.warn-box  { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 12px 16px; margin: 14px 0; font-size: 12.5px; color: #92400e; }
+.cred-box  { background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 12px 16px; margin: 14px 0; font-family: 'Consolas', monospace; font-size: 12px; color: #166534; }
+
+/* ── PAGE BREAK ── */
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div class="cover-logo">SUKI</div>
+  <div class="cover-sub">Kyrax Technology</div>
+  <div class="cover-badge">QA & Testing</div>
+  <h1 class="cover-title">Mapa de Flujos<br>y Casos de Prueba</h1>
+  <p class="cover-desc">
+    Guía de regresión para probar Suki desde cero por flujo individual —
+    qué pantallas tienen más valor, qué dependencias existen entre módulos,
+    y cómo ejecutar pruebas focalizadas sin perderse en el árbol de combinaciones.
+  </p>
+  <div class="cover-meta">
+    <span>Versión 1.0 · Mayo 2026</span>
+    <span>93 tests E2E automatizados</span>
+    <span>6 flujos manuales</span>
+  </div>
+</div>
+
+<!-- PAGE 1: OVERVIEW -->
+<div class="page">
+
+<h1>1. Propósito de esta guía</h1>
+<p>
+  Suki tiene 10 pantallas interconectadas. Sin un mapa de flujos, una sesión de QA
+  se convierte rápidamente en una exploración sin fin de combinaciones posibles.
+  Esta guía define <strong>6 mini-flujos independientes</strong> para hacer regresión
+  focalizada por área funcional, en cualquier orden, sin necesidad de estado previo
+  (salvo los flujos que lo indican explícitamente).
+</p>
+
+<div class="info-box">
+  💡 <strong>Principio:</strong> cada mini-flujo debe poder correrse de forma aislada.
+  Si un flujo falla, el diagnóstico es inmediato — no hay que desandar 8 pantallas para encontrar el origen.
+</div>
+
+<h2>User de testing dedicado</h2>
+<div class="cred-box">
+  Email:    e2e-test-suki@kyrax.test<br>
+  Password: TestSuki2026!<br>
+  Entorno:  http://localhost:5173  (dev local)<br>
+  Entorno:  https://suki-kyrax.vercel.app  (producción)
+</div>
+<div class="warn-box">
+  ⚠️ Este usuario no tiene datos de producción. Podés crear, modificar y eliminar
+  libremente sin afectar ninguna cuenta real.
+</div>
+
+<!-- ─────────────────────────────────────────────────── -->
+<h1>2. Mapa de dependencias entre pantallas</h1>
+<p>Antes de saber qué flujo correr, es clave entender qué necesita cada pantalla:</p>
+
+<div class="dep-map"><span class="hi">[Sin datos — usuario nuevo]</span>
+  │
+  ├── <span class="hi">Cotizador</span> ──────────── autónomo · solo necesita TC live (dolarapi.com)
+  │       └── Guardar simulación
+  │               ├── ──▶ Historial   (lista de simulaciones)
+  │               └── ──▶ Catálogo    (crea producto con costo landed)
+  │
+  ├── <span class="hi">Pricing ML</span> ──────────── autónomo · entrada manual de costo
+  │
+  └── <span class="hi">Importaciones</span> ──────── autónomo · sin conexiones externas
+
+<span class="hi">[Con catálogo poblado]</span>
+  │
+  └── <span class="hi">Dashboard Salud</span> ─────── lee productos del catálogo + cache ML
+          └── ──▶ Catálogo  (navega a cargar costo faltante)
+
+<span class="hi">[Con ML conectado (OAuth o mock)]</span>
+  │
+  ├── <span class="hi">ML Publicaciones</span> ─────── lee/escribe ML cache en localStorage
+  │       └── Importar costos CSV ──▶ escribe en Catálogo
+  │
+  └── <span class="hi">P&amp;L Mensual</span> ──────────── requiere órdenes ML + costos en catálogo</div>
+
+<!-- ─────────────────────────────────────────────────── -->
+<h1>3. Mapa de valor vs. complejidad</h1>
+<p>Qué pantallas aportan más valor al usuario vs. cuánto esfuerzo requieren para testear correctamente:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Pantalla</th>
+      <th>Valor para el user</th>
+      <th>Dependencias</th>
+      <th>Dificultad de test</th>
+      <th>Prioridad QA</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Cotizador</strong></td>
+      <td><span class="stars">★★★★★</span></td>
+      <td>Ninguna</td>
+      <td><span class="tag tag-green">Baja</span></td>
+      <td><span class="tag tag-purple">P0</span></td>
+    </tr>
+    <tr>
+      <td><strong>Pricing ML</strong></td>
+      <td><span class="stars">★★★★</span><span class="stars-gray">★</span></td>
+      <td>Ninguna</td>
+      <td><span class="tag tag-green">Baja</span></td>
+      <td><span class="tag tag-purple">P0</span></td>
+    </tr>
+    <tr>
+      <td><strong>Catálogo</strong></td>
+      <td><span class="stars">★★★★</span><span class="stars-gray">★</span></td>
+      <td>Opcional: importaciones</td>
+      <td><span class="tag tag-yellow">Media</span></td>
+      <td><span class="tag tag-blue">P1</span></td>
+    </tr>
+    <tr>
+      <td><strong>ML Publicaciones</strong></td>
+      <td><span class="stars">★★★★</span><span class="stars-gray">★</span></td>
+      <td>ML conectado (mock)</td>
+      <td><span class="tag tag-yellow">Media</span></td>
+      <td><span class="tag tag-blue">P1</span></td>
+    </tr>
+    <tr>
+      <td><strong>Dashboard Salud</strong></td>
+      <td><span class="stars">★★★</span><span class="stars-gray">★★</span></td>
+      <td>ML + catálogo</td>
+      <td><span class="tag tag-red">Alta</span></td>
+      <td><span class="tag tag-blue">P1</span></td>
+    </tr>
+    <tr>
+      <td><strong>P&amp;L Mensual</strong></td>
+      <td><span class="stars">★★★★</span><span class="stars-gray">★</span></td>
+      <td>ML + catálogo + órdenes</td>
+      <td><span class="tag tag-red">Alta</span></td>
+      <td><span class="tag tag-yellow">P2</span></td>
+    </tr>
+    <tr>
+      <td><strong>Historial</strong></td>
+      <td><span class="stars">★★★</span><span class="stars-gray">★★</span></td>
+      <td>Simulaciones previas</td>
+      <td><span class="tag tag-green">Baja</span></td>
+      <td><span class="tag tag-yellow">P2</span></td>
+    </tr>
+    <tr>
+      <td><strong>Importaciones</strong></td>
+      <td><span class="stars">★★</span><span class="stars-gray">★★★</span></td>
+      <td>Ninguna</td>
+      <td><span class="tag tag-yellow">Media</span></td>
+      <td><span class="tag tag-yellow">P2</span></td>
+    </tr>
+    <tr>
+      <td><strong>Ajustes</strong></td>
+      <td><span class="stars">★★</span><span class="stars-gray">★★★</span></td>
+      <td>Ninguna</td>
+      <td><span class="tag tag-green">Baja</span></td>
+      <td><span class="tag tag-gray">P3</span></td>
+    </tr>
+  </tbody>
+</table>
+
+</div><!-- /page -->
+
+<!-- PAGE 2: FLUJOS -->
+<div class="page page-break">
+
+<h1>4. Mini-flujos de regresión</h1>
+<p>
+  Cada flujo está diseñado para ejecutarse en forma aislada. El estado inicial de cada uno
+  se especifica en <em>"Requiere"</em>. Los flujos P0 no tienen ningún prerrequisito.
+</p>
+
+<!-- FLUJO 1 -->
+<div class="flow-card">
+  <div class="flow-header">
+    <span class="flow-number">1</span>
+    <div>
+      <div class="flow-title">Cotizar y guardar simulación</div>
+      <div class="flow-sub">Flujo core · P0 · ~5 minutos · Cero dependencias</div>
+    </div>
+  </div>
+
+  <div class="flow-steps">Inicio
+  └── Cotizador
+        ├── Llenar: FOB $1000 · 100 unidades · 10 kg · DI 0% · TC [live]
+        ├── Ver resultados: tabla aéreo vs marítimo
+        ├── Verificar: costo unitario landed en USD y ARS
+        ├── Botón "Guardar simulación"
+        │     ├── Nombre: "Camara GoPro Hero13"
+        │     ├── Guardar en catálogo: ON · SKU: CAM-001
+        │     └── Confirmar → Toast OK
+        ├── Ir a Historial → card aparece con badge ganador
+        └── "Restaurar cotización" → Cotizador con valores precargados</div>
+
+  <div class="flow-meta">
+    <div class="flow-meta-item"><strong>Requiere:</strong> ningún dato previo</div>
+    <div class="flow-meta-item"><strong>Duración:</strong> 5 min</div>
+    <div class="flow-meta-item"><strong>Pantallas:</strong> Cotizador · Historial</div>
+  </div>
+  <div class="verifica-box">
+    <strong>✓ Verifica:</strong> fórmulas de costo landed · persistencia Supabase ·
+    navegación cotizador↔historial · restaurar simulación · creación de producto en catálogo
+  </div>
+</div>
+
+<!-- FLUJO 2 -->
+<div class="flow-card">
+  <div class="flow-header">
+    <span class="flow-number">2</span>
+    <div>
+      <div class="flow-title">Pricing ML — tabla de escenarios</div>
+      <div class="flow-sub">Flujo core · P0 · ~3 minutos · Cero dependencias</div>
+    </div>
+  </div>
+
+  <div class="flow-steps">Pricing ML
+  ├── Ingresar costo ARS: 45.000
+  ├── Ver tabla: escenarios 10% / 15% / 20% / 25% / 30%
+  ├── Precio sugerido cambia al modificar margen target
+  ├── Ver punto de equilibrio (PE) en ARS
+  ├── Ingresar precio directo: 89.000
+  └── Margen resultante se calcula automáticamente</div>
+
+  <div class="flow-meta">
+    <div class="flow-meta-item"><strong>Requiere:</strong> ningún dato previo</div>
+    <div class="flow-meta-item"><strong>Duración:</strong> 3 min</div>
+    <div class="flow-meta-item"><strong>Pantallas:</strong> Pricing ML</div>
+  </div>
+  <div class="verifica-box">
+    <strong>✓ Verifica:</strong> fórmulas de pricing · reactividad de UI ·
+    punto de equilibrio · margen inverso desde precio
+  </div>
+</div>
+
+<!-- FLUJO 3 -->
+<div class="flow-card">
+  <div class="flow-header">
+    <span class="flow-number">3</span>
+    <div>
+      <div class="flow-title">Catálogo — CRUD completo</div>
+      <div class="flow-sub">Flujo CRUD · P1 · ~7 minutos · Cero dependencias</div>
+    </div>
+  </div>
+
+  <div class="flow-steps">Catálogo
+  ├── [lista vacía o con datos existentes]
+  ├── + Nuevo producto
+  │     ├── Nombre: "Teclado Mecánico RGB"
+  │     ├── SKU: TEC-RGB-001
+  │     ├── Costo ARS: 38.000
+  │     └── Guardar → Toast "Producto agregado"
+  ├── Buscador: "Teclado" → aparece el producto
+  ├── Click en card → Detalle del producto
+  │     ├── Tabla de escenarios de margen
+  │     ├── Precio sugerido por escenario
+  │     └── Botón Eliminar → Modal confirmación → Cancelar
+  └── Volver → listado</div>
+
+  <div class="flow-meta">
+    <div class="flow-meta-item"><strong>Requiere:</strong> ningún dato previo</div>
+    <div class="flow-meta-item"><strong>Duración:</strong> 7 min</div>
+    <div class="flow-meta-item"><strong>Pantallas:</strong> Catálogo (lista · form · detalle)</div>
+  </div>
+  <div class="verifica-box">
+    <strong>✓ Verifica:</strong> escritura en Supabase · búsqueda · detalle de producto ·
+    tabla de escenarios · modal de confirmación · no eliminar accidentalmente
+  </div>
+</div>
+
+<!-- FLUJO 4 -->
+<div class="flow-card">
+  <div class="flow-header">
+    <span class="flow-number">4</span>
+    <div>
+      <div class="flow-title">ML Publicaciones — grilla + cargar costo</div>
+      <div class="flow-sub">Flujo ML · P1 · ~10 minutos · Requiere mock ML</div>
+    </div>
+  </div>
+
+  <div class="flow-steps">⚙ Setup: inyectar mock ML (localStorage)
+     suki_meli_connection = {token fake, user_id: 2475937761}
+     suki_meli_items_cache = {5 items de prueba}
+
+ML Publicaciones
+  ├── Grilla: 5 cards (CAMARA-DEPORTIVA, TECLADO-RGB, etc.)
+  ├── Filtro "Activas" → 4 cards (mock tiene 1 pausada)
+  ├── Buscador: "Camara" → 1 card · limpiar → 5 cards
+  ├── Buscar "xyznoexiste" → "Sin resultados"
+  ├── Click card → Detalle
+  │     ├── Precio de venta · Stock disponible
+  │     ├── Botón "Ver en ML" (link externo)
+  │     └── "+ Cargar costo" → Modal
+  │           ├── Costo unitario ARS: 45.000
+  │           ├── %ML: 17
+  │           └── Guardar → Toast OK
+  └── Volver al catálogo ML → grilla</div>
+
+  <div class="flow-meta">
+    <div class="flow-meta-item"><strong>Requiere:</strong> mock ML en localStorage</div>
+    <div class="flow-meta-item"><strong>Duración:</strong> 10 min</div>
+    <div class="flow-meta-item"><strong>Pantallas:</strong> ML Publicaciones · detalle · modal costo</div>
+  </div>
+  <div class="verifica-box">
+    <strong>✓ Verifica:</strong> renderizado de grilla ML · filtros y búsqueda ·
+    navegación a detalle · carga manual de costo · modal de costo · escritura en catálogo
+  </div>
+</div>
+
+<!-- FLUJO 5 -->
+<div class="flow-card">
+  <div class="flow-header">
+    <span class="flow-number">5</span>
+    <div>
+      <div class="flow-title">Importar costos masivos desde CSV</div>
+      <div class="flow-sub">Flujo CSV · P1 · ~5 minutos · Requiere mock ML</div>
+    </div>
+  </div>
+
+  <div class="flow-steps">⚙ Setup: mismo mock ML del Flujo 4
+
+ML Publicaciones → "📥 Importar costos"
+  ├── Modal paso 1 — Upload
+  │     ├── Instrucciones de exportación desde Google Sheets
+  │     └── Subir archivo: sample-costos.csv (5 filas)
+  ├── Modal paso 2 — Revisión
+  │     ├── Tabla con 5 filas
+  │     ├── Stats: X MATCH · Y SIN MATCH · Z Ya cargados
+  │     ├── Cada fila: badge MATCH o SIN MATCH
+  │     ├── Botón "Cambiar archivo" → vuelve al paso 1
+  │     └── Botón "Importar" (solo filas con MATCH)
+  ├── Éxito → pantalla ✅ con conteo importado
+  └── Catálogo → productos con costo cargado</div>
+
+  <div class="flow-meta">
+    <div class="flow-meta-item"><strong>Requiere:</strong> mock ML · CSV de prueba</div>
+    <div class="flow-meta-item"><strong>Duración:</strong> 5 min</div>
+    <div class="flow-meta-item"><strong>Pantallas:</strong> ML Publicaciones · modal CSV · Catálogo</div>
+  </div>
+  <div class="verifica-box">
+    <strong>✓ Verifica:</strong> parser CSV (comillas, formatos numéricos AR/US) ·
+    matching por SKU y similitud de nombre · badges de estado · importación masiva ·
+    cross-panel: datos aparecen en Catálogo
+  </div>
+</div>
+
+<!-- FLUJO 6 -->
+<div class="flow-card">
+  <div class="flow-header">
+    <span class="flow-number">6</span>
+    <div>
+      <div class="flow-title">Dashboard Salud — KPIs y tabla</div>
+      <div class="flow-sub">Flujo análisis · P1 · ~8 minutos · Requiere Flujo 5 completado</div>
+    </div>
+  </div>
+
+  <div class="flow-steps">⚙ Setup: mock ML + catálogo con costos (resultado del Flujo 5)
+
+Dashboard Salud
+  ├── KPI cards visibles:
+  │     · Productos en catálogo (N)
+  │     · Con margen negativo o crítico
+  │     · Stock crítico (bajo umbral)
+  ├── Tabla de salud:
+  │     · Columnas: Producto · Precio ML · Margen · Stock · Estado
+  ├── Filtro "Críticos" → solo productos en riesgo
+  ├── Filtro "Todos" → lista completa
+  ├── Buscador: "camara" → filtra por nombre
+  ├── Ordenar por margen → ascendente/descendente
+  └── "Ir al catálogo" → navega a Catálogo</div>
+
+  <div class="flow-meta">
+    <div class="flow-meta-item"><strong>Requiere:</strong> Flujo 5 completado (ML mock + costos)</div>
+    <div class="flow-meta-item"><strong>Duración:</strong> 8 min</div>
+    <div class="flow-meta-item"><strong>Pantallas:</strong> Dashboard Salud · Catálogo</div>
+  </div>
+  <div class="verifica-box">
+    <strong>✓ Verifica:</strong> cruce de datos ML + catálogo · KPIs calculados correctamente ·
+    filtros de salud · búsqueda en tabla · ordenamiento · navegación cross-panel
+  </div>
+</div>
+
+</div><!-- /page -->
+
+<!-- PAGE 3: CHECKLISTS + AUTOMATED -->
+<div class="page page-break">
+
+<h1>5. Checklist de regresión por flujo</h1>
+<p>Usá esta tabla para marcar qué flujos corriste en cada sesión de QA:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Flujo</th>
+      <th>Prerrequisito</th>
+      <th>Tiempo</th>
+      <th>Prioridad</th>
+      <th>Estado</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td>Cotizar y guardar simulación</td>
+      <td>Ninguno</td>
+      <td>5 min</td>
+      <td><span class="tag tag-purple">P0</span></td>
+      <td>⬜ pendiente</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>Pricing ML — tabla de escenarios</td>
+      <td>Ninguno</td>
+      <td>3 min</td>
+      <td><span class="tag tag-purple">P0</span></td>
+      <td>⬜ pendiente</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>Catálogo — CRUD completo</td>
+      <td>Ninguno</td>
+      <td>7 min</td>
+      <td><span class="tag tag-blue">P1</span></td>
+      <td>⬜ pendiente</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>ML Publicaciones + cargar costo</td>
+      <td>Mock ML</td>
+      <td>10 min</td>
+      <td><span class="tag tag-blue">P1</span></td>
+      <td>⬜ pendiente</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>Importar costos desde CSV</td>
+      <td>Mock ML</td>
+      <td>5 min</td>
+      <td><span class="tag tag-blue">P1</span></td>
+      <td>⬜ pendiente</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>Dashboard Salud — KPIs y tabla</td>
+      <td>Flujo 5</td>
+      <td>8 min</td>
+      <td><span class="tag tag-blue">P1</span></td>
+      <td>⬜ pendiente</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Total sesión completa: ~38 minutos · Flujos P0 solamente: ~8 minutos</em></p>
+
+<!-- ─────────────────────────────────────────────────── -->
+<h1>6. Tests E2E automatizados (Playwright)</h1>
+<p>
+  Los 93 tests automatizados cubren los mismos flujos de forma programática.
+  Cada spec refleja un mini-flujo de esta guía.
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Spec</th>
+      <th>Tests</th>
+      <th>Flujo manual equivalente</th>
+      <th>Mock ML</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>01-inicio.spec.js</td><td>5</td><td>Setup guide · dark mode · navegación</td><td>No</td></tr>
+    <tr><td>02-cotizador.spec.js</td><td>8</td><td>Flujo 1</td><td>No</td></tr>
+    <tr><td>03-pricing.spec.js</td><td>6</td><td>Flujo 2</td><td>No</td></tr>
+    <tr><td>04-catalogo.spec.js</td><td>7</td><td>Flujo 3</td><td>No</td></tr>
+    <tr><td>05-importaciones.spec.js</td><td>4</td><td>Panel importaciones</td><td>No</td></tr>
+    <tr><td>06-ml-publicaciones.spec.js</td><td>13</td><td>Flujo 4</td><td>Sí</td></tr>
+    <tr><td>07-importar-costos.spec.js</td><td>9</td><td>Flujo 5</td><td>Sí</td></tr>
+    <tr><td>08-dashboard.spec.js</td><td>10</td><td>Flujo 6</td><td>Sí</td></tr>
+    <tr><td>09-plmensual.spec.js</td><td>9</td><td>P&amp;L Mensual · navegador de mes</td><td>Sí</td></tr>
+    <tr><td>10-historial.spec.js</td><td>9</td><td>Historial · CRUD simulaciones</td><td>No</td></tr>
+    <tr><td>11-ajustes.spec.js</td><td>11</td><td>Ajustes · gastos fijos · ML status</td><td>Sí</td></tr>
+  </tbody>
+</table>
+
+<h2>Comandos para correr los tests</h2>
+<div class="flow-steps"># Todos los tests
+npm run test:e2e
+
+# Con UI visual (modo debug)
+npm run test:e2e:ui
+
+# Con browser visible
+npm run test:e2e:headed
+
+# Un spec específico
+npx playwright test 02-cotizador
+
+# Ver reporte HTML del último run
+npm run test:e2e:report</div>
+
+<h2>Credenciales para .env.test</h2>
+<div class="cred-box">TEST_EMAIL=e2e-test-suki@kyrax.test
+TEST_PASSWORD=TestSuki2026!
+TEST_URL=http://localhost:5173</div>
+
+<!-- ─────────────────────────────────────────────────── -->
+<h1>7. Qué es verborrágico — qué se puede simplificar</h1>
+
+<div class="warn-box">
+  <strong>Áreas que generan ruido en testing y uso diario:</strong>
+</div>
+
+<ul>
+  <li><strong>P&amp;L Mensual:</strong> requiere ML conectado + órdenes reales + costos en catálogo. Sin estos tres, la pantalla muestra estado vacío. Útil una vez por mes, no para sesiones de QA frecuentes.</li>
+  <li><strong>Importaciones:</strong> módulo de logística de importación con muchos campos. El flujo de costo landed ya lo cubre el Cotizador de forma más directa. Revisar si el user realmente usa este módulo.</li>
+  <li><strong>Dashboard Salud sin datos:</strong> si no hay ML conectado ni catálogo, muestra "Sincronizá ML". El valor real emerge solo cuando el catálogo tiene productos con costos Y ML tiene publicaciones. Considerar un estado intermedio más útil.</li>
+</ul>
+
+<h2>Recomendaciones para la UX</h2>
+<ul>
+  <li>El <strong>Inicio panel</strong> (setup guide) hace bien su trabajo guiando al user — mantenerlo actualizado con los pasos reales.</li>
+  <li>Limitar el menú a <strong>Cotizador + Pricing + Catálogo</strong> para usuarios sin ML conectado reduciría el ruido visual.</li>
+  <li>El flujo de <strong>conectar ML</strong> (OAuth) es el paso más importante para desbloquear el valor del Dashboard y P&amp;L — asegurar que ese botón sea prominente.</li>
+</ul>
+
+<!-- ─────────────────────────────────────────────────── -->
+<h1>8. Glosario de términos de testing</h1>
+
+<table>
+  <thead><tr><th>Término</th><th>Definición en contexto Suki</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Mock ML</strong></td><td>5 publicaciones de ML inyectadas en localStorage para testear sin OAuth. SKUs: CAMARA-DEPORTIVA, TECLADO-RGB, MEMORIA-128GB, FUNDA-IPAD, ANILLO-MAGNETICO.</td></tr>
+    <tr><td><strong>storageState</strong></td><td>Archivo JSON con cookies y localStorage de sesión Supabase guardado por Playwright después del login. Reutilizado en todos los tests para evitar re-login.</td></tr>
+    <tr><td><strong>Flujo P0</strong></td><td>Flujo sin prerrequisitos que debe funcionar siempre. Si falla, es un blocker.</td></tr>
+    <tr><td><strong>Flujo P1</strong></td><td>Flujo que requiere algún estado previo (ML mock o datos en catálogo). Crítico pero no blocker si los datos no están cargados.</td></tr>
+    <tr><td><strong>TC live</strong></td><td>Tipo de cambio obtenido de dolarapi.com al cargar la app. Si la API falla, el cotizador usa el valor por defecto hardcodeado.</td></tr>
+    <tr><td><strong>org_id</strong></td><td>Identificador de organización en Supabase. Todos los datos de un mismo equipo comparten el mismo org_id — garantiza aislamiento multi-tenant.</td></tr>
+  </tbody>
+</table>
+
+<div style="margin-top:48px; padding-top:20px; border-top:1px solid #e5e7eb; text-align:center; color:#9ca3af; font-size:11px;">
+  Suki · Kyrax Technology · Documento generado Mayo 2026 · Versión 1.0
+</div>
+
+</div><!-- /page -->
+
+</body>
+</html>

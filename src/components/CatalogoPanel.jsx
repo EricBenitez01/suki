@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { loadProductos, addProducto, updateProducto, deleteProducto, loadSimulaciones, loadImportaciones } from '../lib/db.js'
 import { calcPricing, calcularComparativa, DEFAULTS, fmtARS, fmtUSD, fmt } from '../lib/calculations.js'
-import { getCachedItems, getMeliConnection } from '../lib/meli.js'
+import { getCachedItems, getMeliConnection, getValidToken, updateMLItem } from '../lib/meli.js'
 import ConfirmModal from './ConfirmModal.jsx'
 import PublicarMLModal from './PublicarMLModal.jsx'
+import ProductoMarginDetail from './ProductoMarginDetail.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
 import { useAuth } from '../contexts/AuthContext.jsx'
 
@@ -26,6 +27,96 @@ function calcMargenPct(p) {
   if (!p.precioActual || !p.costoUnitARS) return null
   const fn = 1 - (p.mlPct||0)/100 - (p.adsPct||0)/100 - (p.ivaPct||0)/100 - (p.iibbPct||0)/100 - (p.otrosPct||0)/100
   return ((p.precioActual * fn - p.costoUnitARS) / p.precioActual * 100)
+}
+
+// Push a new price to ML (PUT /items/{id}). Shows confirm dialog with delta.
+function ApplyPriceMLButton({ mlItemId, currentPrice, newPrice, onApplied }) {
+  const showToast = useToast()
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+
+  if (!mlItemId || !newPrice || newPrice <= 0) return null
+  const delta     = currentPrice ? newPrice - currentPrice : null
+  const deltaPct  = currentPrice ? (delta / currentPrice) * 100 : null
+  const noChange  = currentPrice != null && Math.abs(delta || 0) < 1
+
+  const handleApply = async () => {
+    setBusy(true)
+    try {
+      const token = await getValidToken()
+      if (!token) throw new Error('Token de ML expirado — reconectá tu cuenta')
+      await updateMLItem(mlItemId, { price: Math.round(newPrice) }, token)
+      showToast(`Precio actualizado en ML → ${newPrice.toLocaleString('es-AR')}`, 'success')
+      setConfirm(false)
+      onApplied?.(newPrice)
+    } catch (err) {
+      showToast(`Error ML: ${err.message}`, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (confirm) {
+    return (
+      <div style={{
+        padding: 12, marginTop: 10,
+        background: 'var(--accent-bg)', border: '2px solid var(--accent)',
+        borderRadius: 8,
+      }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>
+          Actualizar precio en MercadoLibre
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--ink-mute)', marginBottom: 8 }}>
+          {currentPrice != null ? (
+            <>De <span className="kpi-num" style={{ color: 'var(--ink)' }}>{currentPrice.toLocaleString('es-AR')}</span>{' '}
+            a <span className="kpi-num" style={{ color: 'var(--accent)', fontWeight: 700 }}>{newPrice.toLocaleString('es-AR')}</span>
+            {deltaPct != null && (
+              <span className="kpi-num" style={{
+                marginLeft: 8, fontSize: 11, fontWeight: 700,
+                color: delta >= 0 ? 'var(--margin-healthy)' : 'var(--margin-critical)',
+              }}>
+                ({delta >= 0 ? '+' : ''}{deltaPct.toFixed(1)}%)
+              </span>
+            )}</>
+          ) : (
+            <>Nuevo precio: <span className="kpi-num" style={{ color: 'var(--accent)', fontWeight: 700 }}>{newPrice.toLocaleString('es-AR')}</span></>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--ink-mute)', marginBottom: 10, fontStyle: 'italic' }}>
+          Esta acción modifica la publicación <code style={{ fontFamily: 'var(--font-mono)' }}>{mlItemId}</code> en MercadoLibre. No se puede deshacer automáticamente.
+        </div>
+        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+          <button className="btn-sm" onClick={() => setConfirm(false)} disabled={busy}>Cancelar</button>
+          <button className="btn-sm primary" onClick={handleApply} disabled={busy}>
+            {busy ? 'Aplicando…' : 'Confirmar y aplicar'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <button
+      className="btn-sm"
+      onClick={() => setConfirm(true)}
+      disabled={noChange}
+      title={noChange ? 'El precio actual ya coincide con el deseado' : 'Aplicar precio en MercadoLibre'}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        background: noChange ? 'var(--bg-alt)' : 'var(--accent-bg)',
+        color: noChange ? 'var(--ink-mute)' : 'var(--accent)',
+        border: `1px solid ${noChange ? 'var(--line)' : 'var(--accent)'}`,
+        fontWeight: 700,
+      }}
+    >
+      ↗ Aplicar precio en ML
+      {!noChange && currentPrice != null && deltaPct != null && (
+        <span className="kpi-num" style={{ fontSize: 11, opacity: 0.8 }}>
+          ({delta >= 0 ? '+' : ''}{deltaPct.toFixed(1)}%)
+        </span>
+      )}
+    </button>
+  )
 }
 
 function calcImportProductoCosto(importacion, productoId, fleteMode) {
@@ -658,6 +749,16 @@ function ProductoDetail({ producto, onBack, onUpdate, onDelete, onNavigate, impo
               <input className="form-input mono" type="number" min="0" step="1000"
                 value={precioActual} onChange={e => setPrecioActual(e.target.value)} placeholder="Precio de venta actual" />
               <p className="form-hint">Se guarda con el producto y aparece en la tabla del catálogo</p>
+              {producto.mlItemId && (
+                <div style={{ marginTop: 8 }}>
+                  <ApplyPriceMLButton
+                    mlItemId={producto.mlItemId}
+                    currentPrice={producto.precioActual}
+                    newPrice={parseFloat(precioActual) || null}
+                    onApplied={(p) => onUpdate(producto.id, { precioActual: p })}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -789,6 +890,15 @@ function ProductoDetail({ producto, onBack, onUpdate, onDelete, onNavigate, impo
           )}
         </div>
       </div>
+
+      {/* Desglose de margen (waterfall + timeline) */}
+      <ProductoMarginDetail
+        producto={{
+          ...producto,
+          mlPct, adsPct, ivaPct, iibbPct, otrosPct,
+          precioActual: parseFloat(precioActual) || producto.precioActual,
+        }}
+      />
 
       {/* Vínculos */}
       {(vinculoSim || vinculoImp) && (

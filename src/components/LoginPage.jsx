@@ -71,7 +71,7 @@ export default function LoginPage() {
         <div className="login-logo">
           <KyraxLogo />
           <div className="login-brand">Suki</div>
-          <div className="login-tagline">Plataforma de importaciones · Kyrax Technology</div>
+          <div className="login-tagline">Defendé tu margen en MELI · Kyrax Technology</div>
         </div>
 
         <div className="login-tabs">

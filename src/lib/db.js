@@ -213,6 +213,77 @@ export async function deleteImportacion(id) {
   if (error) throw error
 }
 
+// ─── Documentos de importación (Storage) ──────────────────────────────────────
+const DOCS_BUCKET = 'importacion-docs'
+
+export const DOC_KINDS = [
+  { id: 'factura',      label: 'Factura comercial' },
+  { id: 'packing_list', label: 'Packing list' },
+  { id: 'bl',           label: 'BL / Conocimiento' },
+  { id: 'despacho',     label: 'Despacho aduanero' },
+  { id: 'certificado',  label: 'Certificado' },
+  { id: 'otro',         label: 'Otro' },
+]
+
+export async function loadImportacionDocs(importacionId) {
+  const { data, error } = await supabase
+    .from('importacion_docs')
+    .select('*')
+    .eq('importacion_id', importacionId)
+    .order('created_at', { ascending: false })
+  if (error) { console.error('loadImportacionDocs:', error); return [] }
+  return data || []
+}
+
+export async function uploadImportacionDoc(importacionId, file, { kind = 'otro', notas = '' } = {}) {
+  const ctx = await getCtx()
+  if (!ctx) throw new Error('No autenticado')
+  const ext = file.name.includes('.') ? file.name.split('.').pop() : 'bin'
+  const rand = (crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  const path = `${ctx.orgId}/${importacionId}/${rand}.${ext}`
+
+  const { error: upErr } = await supabase.storage
+    .from(DOCS_BUCKET)
+    .upload(path, file, { contentType: file.type || undefined, upsert: false })
+  if (upErr) throw upErr
+
+  const { data, error } = await supabase
+    .from('importacion_docs')
+    .insert({
+      org_id: ctx.orgId,
+      importacion_id: importacionId,
+      kind,
+      storage_path: path,
+      file_name: file.name,
+      mime_type: file.type || null,
+      size_bytes: file.size ?? null,
+      notas: notas || null,
+      uploaded_by: ctx.userId,
+    })
+    .select()
+    .single()
+  if (error) {
+    // rollback del objeto subido si falla la metadata
+    await supabase.storage.from(DOCS_BUCKET).remove([path])
+    throw error
+  }
+  return data
+}
+
+export async function getImportacionDocUrl(storagePath, { expiresIn = 3600 } = {}) {
+  const { data, error } = await supabase.storage
+    .from(DOCS_BUCKET)
+    .createSignedUrl(storagePath, expiresIn)
+  if (error) throw error
+  return data.signedUrl
+}
+
+export async function deleteImportacionDoc(doc) {
+  await supabase.storage.from(DOCS_BUCKET).remove([doc.storage_path])
+  const { error } = await supabase.from('importacion_docs').delete().eq('id', doc.id)
+  if (error) throw error
+}
+
 // ─── Stats ────────────────────────────────────────────────────────────────────
 export async function getStats() {
   const [sims, prods, imps] = await Promise.all([
@@ -316,6 +387,119 @@ export async function importarTodo(file) {
     const { error } = await supabase.from('productos').insert(rows)
     if (error) throw error
   }
+}
+
+// ─── Margin snapshots / Alerts ────────────────────────────────────────────────
+// Snapshot all products of the current org (idempotent for today).
+export async function snapshotOrgNow() {
+  const ctx = await getCtx()
+  if (!ctx) return 0
+  const { data, error } = await supabase.rpc('snapshot_org_margins', { p_org_id: ctx.orgId })
+  if (error) { console.error('snapshot_org_margins:', error); return 0 }
+  return data || 0
+}
+
+export async function loadMarginSnapshots({ days = 90, productoId = null } = {}) {
+  const from = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+  let q = supabase
+    .from('margin_snapshots')
+    .select('id, producto_id, captured_date, captured_at, precio_ars, costo_unit_ars, ml_pct, ads_pct, iva_pct, iibb_pct, otros_pct, margen_ars, margen_pct, source')
+    .gte('captured_date', from)
+    .order('captured_date', { ascending: true })
+  if (productoId) q = q.eq('producto_id', productoId)
+  const { data, error } = await q
+  if (error) { console.error('loadMarginSnapshots:', error); return [] }
+  return data || []
+}
+
+export async function loadAlertRules() {
+  const { data, error } = await supabase
+    .from('alert_rules')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) { console.error(error); return [] }
+  return data || []
+}
+
+export async function saveAlertRule(rule) {
+  const ctx = await getCtx()
+  if (!ctx) throw new Error('No autenticado')
+  const payload = {
+    org_id: ctx.orgId,
+    type: rule.type,
+    scope: rule.scope || 'org',
+    threshold: rule.threshold,
+    window_days: rule.windowDays ?? 1,
+    enabled: rule.enabled ?? true,
+    channels: rule.channels || ['inapp'],
+    created_by: ctx.userId,
+    updated_at: new Date().toISOString(),
+  }
+  if (rule.id) {
+    const { error } = await supabase.from('alert_rules').update(payload).eq('id', rule.id)
+    if (error) throw error
+    return rule.id
+  }
+  const { data, error } = await supabase.from('alert_rules').insert(payload).select('id').single()
+  if (error) throw error
+  return data.id
+}
+
+export async function deleteAlertRule(id) {
+  const { error } = await supabase.from('alert_rules').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function loadAlertEvents({ status = null, limit = 50 } = {}) {
+  let q = supabase
+    .from('alert_events')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (status) q = q.eq('status', status)
+  const { data, error } = await q
+  if (error) { console.error(error); return [] }
+  return data || []
+}
+
+export async function markAlertEvent(id, status) {
+  const payload = { status }
+  if (status === 'read') payload.read_at = new Date().toISOString()
+  const { error } = await supabase.from('alert_events').update(payload).eq('id', id)
+  if (error) throw error
+}
+
+export async function insertAlertEvents(events) {
+  if (!events?.length) return 0
+  const ctx = await getCtx()
+  if (!ctx) throw new Error('No autenticado')
+  const payload = events.map(e => ({
+    org_id: ctx.orgId,
+    rule_id: e.ruleId ?? null,
+    producto_id: e.productoId ?? null,
+    type: e.type,
+    severity: e.severity || 'info',
+    title: e.title,
+    body: e.body || null,
+    payload: e.payload || {},
+  }))
+  const { error, count } = await supabase
+    .from('alert_events')
+    .insert(payload, { count: 'exact' })
+  if (error) throw error
+  return count ?? payload.length
+}
+
+export async function markAllAlertEventsRead() {
+  const ctx = await getCtx()
+  if (!ctx) return 0
+  const { error, count } = await supabase
+    .from('alert_events')
+    .update({ status: 'read', read_at: new Date().toISOString() }, { count: 'exact' })
+    .eq('org_id', ctx.orgId)
+    .eq('status', 'unread')
+  if (error) throw error
+  return count ?? 0
 }
 
 // ─── Team management (admin only) ─────────────────────────────────────────────

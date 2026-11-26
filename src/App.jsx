@@ -4,6 +4,8 @@ import { ToastProvider, useToast } from './contexts/ToastContext.jsx'
 import Header from './components/Header.jsx'
 import SideNav from './components/SideNav.jsx'
 import InicioPanel from './components/InicioPanel.jsx'
+import MargenPanel from './components/MargenPanel.jsx'
+import PlaceholderPanel from './components/PlaceholderPanel.jsx'
 import InputPanel from './components/InputPanel.jsx'
 import ResultsPanel from './components/ResultsPanel.jsx'
 import HistorialPanel from './components/HistorialPanel.jsx'
@@ -15,6 +17,7 @@ import SettingsPanel from './components/SettingsPanel.jsx'
 import MLPublicacionesPanel from './components/MLPublicacionesPanel.jsx'
 import DashboardSaludPanel from './components/DashboardSaludPanel.jsx'
 import PLMensualPanel from './components/PLMensualPanel.jsx'
+import AlertasPanel from './components/AlertasPanel.jsx'
 import LoginPage from './components/LoginPage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import PendingActivation from './components/PendingActivation.jsx'
@@ -61,7 +64,7 @@ const initialValues = {
 function AppInner() {
   const { session, profile, loading, signOut } = useAuth()
   const showToast = useToast()
-  const [view, setView] = useState('inicio')
+  const [view, setView] = useState('margen')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [values, setValues] = useState(initialValues)
   const [savedFlash, setSavedFlash] = useState(false)
@@ -177,14 +180,36 @@ function AppInner() {
           onClose={() => setShowModal(false)}
         />
       )}
-      <Header isDark={isDark} onToggleDark={() => setIsDark(d => !d)} profile={profile} onSignOut={signOut} onToggleNav={() => setMobileNavOpen(v => !v)} />
+      <Header isDark={isDark} onToggleDark={() => setIsDark(d => !d)} profile={profile} onSignOut={signOut} onToggleNav={() => setMobileNavOpen(v => !v)} view={view} onChangeView={setView} />
       <div className="app-body">
         <SideNav view={view} onChangeView={setView} isOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
         <main className="app-content">
 
+          {view === 'margen' && (
+            <ErrorBoundary label="Centro de Margen">
+              <MargenPanel onNavigate={setView} tcRates={tcRates} isDark={isDark} />
+            </ErrorBoundary>
+          )}
+
           {view === 'inicio' && (
             <ErrorBoundary label="Inicio">
               <InicioPanel onNavigate={setView} tcRates={tcRates} isDark={isDark} />
+            </ErrorBoundary>
+          )}
+
+          {view === 'productos' && (
+            <ErrorBoundary label="Productos">
+              <PlaceholderPanel
+                title="Productos — vista de margen"
+                subtitle="Listado de productos con margen actual, alerta de erosión y delta vs mes pasado. Detalle con waterfall de costos + timeline anotado."
+                sprint="Sprint 2-3"
+              />
+            </ErrorBoundary>
+          )}
+
+          {view === 'alertas' && (
+            <ErrorBoundary label="Alertas">
+              <AlertasPanel onNavigate={setView} />
             </ErrorBoundary>
           )}
 

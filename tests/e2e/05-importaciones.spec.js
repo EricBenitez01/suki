@@ -11,7 +11,7 @@ test.describe('Importaciones', () => {
   test('renderiza el panel de importaciones', async ({ page }) => {
     await expect(page.locator('main')).toBeVisible()
     // Botón de nueva importación
-    await expect(page.locator('button:has-text("Nueva"), button:has-text("+ Import")')).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('button:has-text("Nueva"), button:has-text("+ Import")').first()).toBeVisible({ timeout: 5_000 })
   })
 
   test('puede crear una nueva importación', async ({ page }) => {
