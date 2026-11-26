@@ -3,7 +3,7 @@ import { useToast } from '../../contexts/ToastContext.jsx'
 import { fmtARS, fmtUSD, fmt } from '../../lib/calculations.js'
 import {
   cargarCandidato, actualizarCandidato, guardarCotizacion, agregarObservacion, decidir, apiCazador,
-  cargarPerfil, cargarReglas, cargarNcm, guardarSimulacion, borrarCandidato,
+  cargarPerfil, cargarReglas, cargarNcm, guardarSimulacion, borrarCandidato, pasarAImportacion,
 } from '../../lib/cazador/db.js'
 import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
 import { supuestosEfectivos, ETAPAS, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
@@ -346,7 +346,7 @@ export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
 }
 
 // ── Decisión ────────────────────────────────────────────────────────────────
-export function Decision({ candidato, decisiones, recomendacionIa, onDecidir }) {
+export function Decision({ candidato, decisiones, recomendacionIa, onDecidir, onImportar }) {
   const [d, setD] = useState(null)
   const [motivo, setMotivo] = useState('otro')
   const [texto, setTexto] = useState('')
@@ -365,6 +365,13 @@ export function Decision({ candidato, decisiones, recomendacionIa, onDecidir }) 
           <div className="form-group"><button className="btn-sm primary" onClick={() => { onDecidir({ decision: d, motivoCodigo: motivo, motivoTexto: texto, cantidadPrueba: cantidad ? Number(cantidad) : null, recomendacionIa }); setD(null); setTexto('') }}>Confirmar</button></div>
         </div>
       )}
+      {candidato.estado === 'aprobado' && !candidato.importacion_id && onImportar && (
+        <div style={{ marginTop: 12 }}>
+          <button className="btn-sm primary" onClick={onImportar}>Pasar a importación →</button>
+          <span className="cz-fuente" style={{ marginLeft: 8 }}>Crea la importación y el producto en el catálogo con este costeo</span>
+        </div>
+      )}
+      {candidato.importacion_id && <div className="cz-fuente" style={{ marginTop: 12 }}>Importación #{candidato.importacion_id} · producto #{candidato.producto_id} en el catálogo</div>}
       {decisiones.length > 0 && (
         <ul className="cz-list" style={{ marginTop: 12 }}>
           {decisiones.map(x => <li key={x.id}>{new Date(x.created_at).toLocaleDateString('es-AR')}: <strong>{DECISIONES.find(y => y.id === x.decision)?.nombre}</strong> · {MOTIVOS[x.motivo_codigo]}{x.motivo_texto ? ` — ${x.motivo_texto}` : ''}{x.origen === 'planilla' ? ' (planilla)' : ''}</li>)}
@@ -448,6 +455,7 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
           }} />
         <EvaluacionIA evaluacion={evaluaciones[0]} onEvaluar={evaluar} evaluando={evaluando} />
         <Decision candidato={candidato} decisiones={decisiones} recomendacionIa={evaluaciones[0]?.recomendacion}
+          onImportar={async () => { try { const r = await pasarAImportacion({ candidato, cotizacion: cotizaciones[0], analisis }); showToast(`Importación #${r.importacionId} creada`, 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') } }}
           onDecidir={async args => { try { await decidir({ candidato, ...args }); showToast(`Decisión: ${RECOMENDACIONES[DECISIONES.find(x => x.id === args.decision).recomendacion]}`, 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') } }} />
       </div>
     </div>

@@ -165,3 +165,42 @@ export async function guardarSimulacion({ candidato, cotizacionId, analisis, uni
   })
   return fila
 }
+
+// Candidato aprobado → importación (módulo Importaciones) + producto en el catálogo.
+// El costo que queda en el catálogo es el neto de créditos fiscales (criterio de la planilla).
+export async function pasarAImportacion({ candidato, cotizacion, analisis }) {
+  const { saveImportacion, addProducto } = await import('../db.js')
+  const c = analisis.costeo
+  if (!c?.ok) throw new Error('Primero completá la cotización para poder costear')
+  const modo = c.recomendado
+  const idProducto = Date.now()
+  const importacionId = await saveImportacion(null, {
+    nombre: `Cazador: ${candidato.titulo}`.slice(0, 80),
+    fecha: new Date().toISOString().split('T')[0],
+    status: 'cotizando',
+    fleteMode: modo === 'courier' ? 'aereo' : 'maritimo',
+    tc: String(analisis.supuestos.tc ?? ''),
+    notas: `Creada desde el Cazador (candidato #${candidato.id})`,
+  }, [{
+    id: idProducto,
+    nombre: candidato.titulo,
+    unidades: String(c.unidades),
+    fobUnit: String(c.fobUnit),
+    pesoKg: String(c.embarque.pesoKg),
+    di: String(c.inputs.di ?? ''),
+    ncm: candidato.ncm || '',
+    proveedor: cotizacion?.proveedor || '',
+    linkAlibaba: cotizacion?.url || candidato.url_origen || '',
+  }])
+  const producto = await addProducto({
+    nombre: candidato.titulo,
+    costoUnitARS: c[modo].costoUnitNetoARS,
+    costoUnitUSD: c[modo].costoUnitNetoUSD,
+    costoSource: 'importacion',
+    importacionId,
+    importacionProductoId: idProducto,
+    precioActual: analisis.precioVenta.valor ?? null,
+  })
+  await actualizarCandidato(candidato.id, { importacion_id: importacionId, producto_id: producto.id, etapa: 'seguimiento', estado: 'importado' })
+  return { importacionId, productoId: producto.id }
+}
