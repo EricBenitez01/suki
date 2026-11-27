@@ -37,6 +37,8 @@ Complementa a [PLAN.md](PLAN.md). Describe lo que está construido, cómo se con
 | `CAZADOR_CRON_SECRET` | Secreto del header `x-cazador-cron` que manda el cron |
 | `APP_URL`, `MELI_REDIRECT_URI` | Opcionales: por defecto `https://suki-kyrax.vercel.app` |
 
+`node scripts/configurar.mjs --todo` pide las dos claves, las valida, genera `MELI_TOKEN_KEY` y `CAZADOR_CRON_SECRET`, carga todo en Vercel, publica en producción, programa el cron y verifica la API. Si alguna clave no sirve, no toca producción.
+
 ## Seguridad
 
 - Todo dato con `org_id` y RLS. Lo que escribe la app pasa por RLS con el JWT del usuario; lo que escribe el servidor usa la service role filtrando siempre por la org del usuario autenticado.
