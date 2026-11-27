@@ -7,6 +7,7 @@ import { estadisticasPrecios, posicionPrecio } from './precios.js'
 import { evaluarReglas, REGLAS_POR_DEFECTO } from './reglas.js'
 import { calcularPuntaje, recomendacionDesdePuntaje } from './puntaje.js'
 import { analizarCandidato } from './pipeline.js'
+import { avanzarA } from './perfil.js'
 
 // Datos sintéticos (no son del negocio)
 const cotizacion = {
@@ -147,6 +148,12 @@ describe('simulación del lote', () => {
     expect(s.puntoEquilibrioU).toBe(Math.ceil(s.capitalInmovilizadoARS / s.margen.netoSinIVA))
   })
 
+  test('el equilibrio con créditos fiscales computados pide menos unidades que recuperar todo el desembolso', () => {
+    const costoNeto = costeo[costeo.recomendado].costoUnitNetoARS * 100
+    expect(s.puntoEquilibrioNetoU).toBe(Math.ceil(costoNeto / s.margen.netoSinIVA))
+    expect(s.puntoEquilibrioNetoU).toBeLessThan(s.puntoEquilibrioU)
+  })
+
   test('una devaluación baja el margen y el TC de equilibrio deja margen cero', () => {
     const [menos10, cero, mas10, mas20] = s.sensibilidadTC
     expect(menos10.margen).toBeGreaterThan(cero.margen)
@@ -214,6 +221,21 @@ describe('puntaje', () => {
     expect([80, 65, 50, 10].map(t => recomendacionDesdePuntaje(t))).toEqual([1, 2, 3, 4])
     expect(recomendacionDesdePuntaje(95, { pasaReglas: false })).toBe(4)
   })
+
+  test('sin margen no recomienda traer ni testear; con poca cobertura, como mucho testear', () => {
+    expect(recomendacionDesdePuntaje(89, { conMargen: false })).toBe(3)
+    expect(recomendacionDesdePuntaje(30, { conMargen: false })).toBe(4)
+    expect(recomendacionDesdePuntaje(89, { cobertura: 45 })).toBe(2)
+    expect(recomendacionDesdePuntaje(89, { cobertura: 80 })).toBe(1)
+  })
+})
+
+describe('etapas', () => {
+  test('un paso completado solo hace avanzar al candidato', () => {
+    expect(avanzarA('detectado', 'origen')).toBe('origen')
+    expect(avanzarA('simulado', 'origen')).toBeNull()
+    expect(avanzarA('origen', 'origen')).toBeNull()
+  })
 })
 
 describe('pipeline completo', () => {
@@ -237,6 +259,25 @@ describe('pipeline completo', () => {
     expect(r.puntaje.total).toBeGreaterThan(0)
     expect([1, 2, 3, 4]).toContain(r.recomendacion)
     expect(r.ventasMes.fuentes[0]).toContain('nubimetrics')
+  })
+
+  test('sin el NCM no costea, pero mide ticket y brecha, y no recomienda traer', () => {
+    const r = analizarCandidato({
+      candidato: { titulo: 'Producto de prueba', pesoKg: 0.25, intervenciones: [], marcaRegistrada: false },
+      cotizacion,
+      unidades: 100,
+      comparables: [{ precio: 45000, vendidos: 500 }, { precio: 52000, vendidos: 150 }],
+      observaciones: [{ tipo: 'mensual', valor: 3000, fuente: 'nubimetrics' }],
+      perfil: { tc: TC },
+    })
+    expect(r.faltan).toContain('derecho de importación (NCM)')
+    expect(r.simulacion.ok).toBe(false)
+    const brecha = r.puntaje.criterios.find(c => c.clave === 'brecha_precio')
+    expect(brecha.valor).not.toBeNull()
+    expect(brecha.porque).toContain('veces el FOB')
+    expect(r.reglas.cumple.some(x => x.mensaje?.startsWith('Ticket US$'))).toBe(true)
+    expect(r.reglas.cumple.some(x => x.mensaje?.includes('Pesa 0,25 kg'))).toBe(true)
+    expect(r.recomendacion).toBeGreaterThanOrEqual(3)
   })
 
   test('sin cotización dice qué falta y no simula', () => {

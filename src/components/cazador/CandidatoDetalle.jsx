@@ -3,7 +3,7 @@ import { useToast } from '../../contexts/ToastContext.jsx'
 import { fmtARS, fmtUSD, fmt } from '../../lib/calculations.js'
 import {
   cargarCandidato, actualizarCandidato, guardarCotizacion, agregarObservacion, decidir, apiCazador,
-  cargarPerfil, cargarReglas, cargarNcm, guardarSimulacion, borrarCandidato, pasarAImportacion,
+  cargarPerfil, cargarReglas, cargarNcm, guardarSimulacion, borrarCandidato, pasarAImportacion, avanzarEtapa,
 } from '../../lib/cazador/db.js'
 import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
 import { supuestosEfectivos, ETAPAS, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
@@ -47,7 +47,8 @@ export function Ficha({ candidato, ncmFila, onGuardar }) {
   return (
     <Seccion titulo="Ficha" extra={<button className="btn-sm primary" onClick={() => onGuardar({
       peso_kg: f.peso_kg === '' ? null : f.peso_kg, marca: f.marca || null, marca_registrada: f.marca_registrada,
-      bateria_litio: f.bateria_litio, intervenciones: f.intervenciones, ncm: f.ncm || null, rol_cuenta: f.rol_cuenta || null, riesgos: f.riesgos || {},
+      // revisado: los riesgos sin marcar pasan a ser "ninguno" en vez de "sin dato"
+      bateria_litio: f.bateria_litio, intervenciones: f.intervenciones, ncm: f.ncm || null, rol_cuenta: f.rol_cuenta || null, riesgos: { ...(f.riesgos || {}), revisado: true },
     })}>Guardar ficha</button>}>
       <div className="form-row">
         <div className="form-group"><label className="form-label">Peso por unidad (kg)</label>
@@ -102,7 +103,9 @@ export function Cotizacion({ candidato, cotizacion, onGuardada }) {
   const guardar = async () => {
     try {
       const fila = { ...c, escalones: c.escalones.filter(e => e.fobUsd > 0 && e.desde > 0), moq: c.moq || Math.min(...c.escalones.map(e => e.desde).filter(Boolean)) || null }
-      onGuardada(await guardarCotizacion(fila))
+      const guardada = await guardarCotizacion(fila)
+      await avanzarEtapa(candidato, 'origen')
+      onGuardada(guardada)
       showToast('Cotización guardada', 'success')
     } catch (err) { showToast(err.message, 'error') }
   }
@@ -186,7 +189,11 @@ export function Mercado({ candidato, observaciones, onCambio }) {
     } catch (err) { showToast(err.message, 'error') } finally { setEnriqueciendo(false) }
   }
   const agregar = async fila => {
-    try { await agregarObservacion({ candidato_id: candidato.id, ...fila }); onCambio() } catch (err) { showToast(err.message, 'error') }
+    try {
+      await agregarObservacion({ candidato_id: candidato.id, ...fila })
+      await avanzarEtapa(candidato, 'enriquecido')
+      onCambio()
+    } catch (err) { showToast(err.message, 'error') }
   }
 
   return (
@@ -276,7 +283,11 @@ export function Analisis({ analisis, tcInfo, unidades, setUnidades, onGuardar })
           <Kpi label="Capital inmovilizado" value={fmtARS(s.capitalInmovilizadoARS)} fuente={`${s.unidades} u por ${s.modo === 'courier' ? 'courier' : 'marítimo'}`} />
           <Kpi label="Meses para vender" value={s.mesesParaVender?.base ? fmt(s.mesesParaVender.base, 1) : '—'} fuente={s.mesesParaVender?.pesimista ? `entre ${fmt(s.mesesParaVender.optimista, 1)} y ${fmt(s.mesesParaVender.pesimista, 1)}` : null} />
           <Kpi label="Retorno del lote" value={pct(s.roiLotePct)} fuente={s.roiMensualPct != null ? `${pct(s.roiMensualPct)} por mes en el escenario base` : null} />
-          <Kpi label="Equilibrio" value={s.puntoEquilibrioU != null ? `${s.puntoEquilibrioU} u` : '—'} fuente={s.tcEquilibrio ? `TC de equilibrio ${fmtARS(s.tcEquilibrio)}` : null} />
+          <Kpi label="Equilibrio" value={s.puntoEquilibrioNetoU != null ? `${s.puntoEquilibrioNetoU} u` : '—'}
+            fuente={[
+              s.puntoEquilibrioU != null && `${s.puntoEquilibrioU} u para recuperar todo el desembolso (antes de computar los créditos fiscales)`,
+              s.tcEquilibrio && `TC de equilibrio ${fmtARS(s.tcEquilibrio)}`,
+            ].filter(Boolean).join(' · ') || null} />
         </>}
       </div>
       {v.base != null && <div className="cz-fuente" style={{ marginTop: 6 }}>{v.metodo}. Fuentes: {v.fuentes.join('; ')}</div>}
@@ -448,7 +459,7 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
       <div className="cz-detalle-body">
         <Ficha candidato={candidato} ncmFila={ncmFila} onGuardar={guardarCandidato} />
         <Cotizacion candidato={candidato} cotizacion={cotizaciones[0]} onGuardada={async () => { await recargar(); onCambio() }} />
-        <Mercado candidato={candidato} observaciones={observaciones} onCambio={recargar} />
+        <Mercado candidato={candidato} observaciones={observaciones} onCambio={async () => { await recargar(); onCambio() }} />
         <Analisis analisis={analisis} tcInfo={tcInfo} unidades={unidades} setUnidades={setUnidades}
           onGuardar={async () => {
             try { await guardarSimulacion({ candidato, cotizacionId: cotizaciones[0]?.id, analisis, unidades: analisis.supuestos.unidades }); showToast('Simulación guardada', 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }

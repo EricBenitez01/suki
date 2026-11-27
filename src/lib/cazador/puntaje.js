@@ -37,9 +37,9 @@ const CRITERIOS = {
     if (m == null) return null
     return { valor: escala(m, 5, 35), porque: `${fmt(m)}% sobre precio sin IVA` }
   },
-  brecha_precio: ({ simulacion, costeo, tc }) => {
-    const fob = costeo?.fobUnit
-    const p = simulacion?.precio
+  brecha_precio: ({ simulacion, costeo, tc, precio, fobUnit }) => {
+    const fob = costeo?.fobUnit ?? fobUnit
+    const p = simulacion?.precio ?? precio
     if (!(fob > 0) || !(p > 0) || !(tc > 0)) return null
     const ratio = p / tc / fob
     return { valor: escala(ratio, 2, 6), porque: `El ticket es ${fmt(ratio)} veces el FOB` }
@@ -95,10 +95,12 @@ export function calcularPuntaje(ctx = {}, pesos = PESOS_POR_DEFECTO) {
 // Escala 1 a 4 de la planilla (solo una sugerencia: la decisión es del usuario)
 export const RECOMENDACIONES = { 1: 'Traer', 2: 'Testear', 3: 'En espera', 4: 'Descartar' }
 
-export function recomendacionDesdePuntaje(total, { pasaReglas = true } = {}) {
+// Sin margen calculado no se recomienda traer ni testear: falta el dato principal.
+// Con poca cobertura del puntaje, como mucho testear.
+export function recomendacionDesdePuntaje(total, { pasaReglas = true, conMargen = true, cobertura = 100 } = {}) {
   if (!pasaReglas || total == null) return 4
-  if (total >= 75) return 1
-  if (total >= 60) return 2
-  if (total >= 45) return 3
-  return 4
+  const r = total >= 75 ? 1 : total >= 60 ? 2 : total >= 45 ? 3 : 4
+  if (!conMargen) return Math.max(r, 3)
+  if (cobertura < 70) return Math.max(r, 2)
+  return r
 }

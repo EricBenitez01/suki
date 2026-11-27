@@ -1,6 +1,7 @@
 // Datos del Cazador desde el navegador: Supabase con RLS para lo editable y
 // /api/cazador para lo que necesita servidor (ML, IA).
 import { supabase } from '../supabase.js'
+import { avanzarA } from './perfil.js'
 
 let _org = null
 supabase.auth.onAuthStateChange(evento => { if (evento === 'SIGNED_OUT') _org = null })
@@ -62,6 +63,12 @@ export async function crearCandidato(fila) {
 
 export async function actualizarCandidato(id, cambios) {
   return ok(await supabase.from('cazador_candidatos').update(cambios).eq('id', id).select().single())
+}
+
+// Mueve el candidato en el embudo al completar un paso (nunca lo hace retroceder)
+export async function avanzarEtapa(candidato, etapa) {
+  const nueva = avanzarA(candidato.etapa, etapa)
+  return nueva ? actualizarCandidato(candidato.id, { etapa: nueva }) : null
 }
 
 export async function borrarCandidato(id) {
@@ -159,10 +166,10 @@ export async function guardarSimulacion({ candidato, cotizacionId, analisis, uni
     ventas_base: analisis.ventasMes.base, capital_ars: s.ok ? s.capitalInmovilizadoARS : null,
     roi_lote_pct: s.ok ? s.roiLotePct : null, created_by: userId,
   }).select().single())
-  const etapas = ['detectado', 'enriquecido', 'origen', 'cotizado']
+  const etapa = avanzarA(candidato.etapa, s.ok ? 'simulado' : analisis.costeo?.ok ? 'cotizado' : 'detectado')
   await actualizarCandidato(candidato.id, {
     analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
-    ...(s.ok && etapas.includes(candidato.etapa) ? { etapa: 'simulado' } : {}),
+    ...(etapa ? { etapa } : {}),
   })
   return fila
 }

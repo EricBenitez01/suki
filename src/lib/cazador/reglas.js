@@ -19,7 +19,8 @@ export const REGLAS_POR_DEFECTO = [
   { clave: 'categorias_excluidas', valor: [], modo: 'excluir', activo: true },
 ]
 
-const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 1 }))
+// Dos decimales debajo de 1 (0,25 kg no es 0,3 kg)
+const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: Math.abs(n) < 1 ? 2 : 1 }))
 
 // ctx: { candidato, simulacion, costeo, mercado, ventasMes, tc }
 const EVALUADORES = {
@@ -31,8 +32,8 @@ const EVALUADORES = {
     const m = simulacion?.margen?.margenSCosto
     return m == null ? null : { ok: m >= v, mensaje: `Margen sobre costo ${fmt(m)}% (mínimo ${v}%)` }
   },
-  ticket_min_usd: (v, { simulacion, tc }) => {
-    const p = simulacion?.precio
+  ticket_min_usd: (v, { simulacion, tc, precio }) => {
+    const p = simulacion?.precio ?? precio
     if (!(p > 0) || !(tc > 0)) return null
     const usd = p / tc
     return { ok: usd >= v, mensaje: `Ticket US$${fmt(usd)} (mínimo US$${v})` }

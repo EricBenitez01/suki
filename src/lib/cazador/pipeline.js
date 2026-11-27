@@ -1,6 +1,6 @@
 // Análisis completo de un candidato, de punta a punta y sin efectos secundarios.
 // Lo usa la UI (al instante) y el servidor (barridos). Cada número viene con su fuente.
-import { costear } from './costos.js'
+import { costear, fobParaCantidad } from './costos.js'
 import { estadisticasPrecios, precioEnPercentil, posicionPrecio } from './precios.js'
 import { estimarVentasMes } from './demanda.js'
 import { simularLote } from './simulacion.js'
@@ -50,7 +50,12 @@ export function analizarCandidato({
     ? simularLote({ costeo, venta: { ...venta, precio }, ventasMes })
     : { ok: false }
 
-  const ctx = { candidato, simulacion: simulacion.ok ? simulacion : null, costeo, mercado: mercado.nTotal ? mercado : null, ventasMes, tc, perfil }
+  // Precio y FOB sueltos: ticket y brecha se pueden medir aunque falte el costeo completo (p. ej. el NCM)
+  const fobUnit = costeo.ok ? costeo.fobUnit : fobParaCantidad(cotizacion?.escalones, unidades)?.fobUnit ?? null
+  const ctx = {
+    candidato, simulacion: simulacion.ok ? simulacion : null, costeo, mercado: mercado.nTotal ? mercado : null,
+    ventasMes, tc, perfil, precio: precio > 0 ? precio : null, fobUnit,
+  }
   const resultadoReglas = evaluarReglas(reglas, ctx)
   const puntaje = calcularPuntaje(ctx, pesos)
 
@@ -62,7 +67,9 @@ export function analizarCandidato({
     simulacion,
     reglas: resultadoReglas,
     puntaje,
-    recomendacion: recomendacionDesdePuntaje(puntaje.total, { pasaReglas: resultadoReglas.pasa }),
+    recomendacion: recomendacionDesdePuntaje(puntaje.total, {
+      pasaReglas: resultadoReglas.pasa, conMargen: simulacion.ok, cobertura: puntaje.cobertura,
+    }),
     faltan,
     supuestos: { tc, tipoTc: perfil.tipoTc || null, percentil, unidades },
   }

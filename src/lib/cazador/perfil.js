@@ -67,6 +67,13 @@ export const ETAPAS = [
   { id: 'seguimiento', nombre: 'Seguimiento' },
 ]
 
+// Etapa a la que pasa un candidato al completar un paso: solo avanza, nunca retrocede.
+// Devuelve null si ya está en esa etapa o más adelante.
+export function avanzarA(actual, objetivo) {
+  const orden = ETAPAS.map(e => e.id)
+  return orden.indexOf(objetivo) > orden.indexOf(actual) ? objetivo : null
+}
+
 export const DECISIONES = [
   { id: 'traer', nombre: 'Traer', recomendacion: 1 },
   { id: 'testear', nombre: 'Pedir muestra / testear', recomendacion: 2 },

@@ -43,6 +43,8 @@ export function simularLote({ costeo, modo = costeo?.recomendado, venta, ventasM
     roiLotePct: roiLote,
     roiMensualPct: roiLote != null && tiempo?.base ? roiLote / Math.max(tiempo.base, 1) : null,
     mesesParaVender: tiempo,
+    // Unidades a vender para cubrir el costo neto del lote (con los créditos fiscales computados)
+    puntoEquilibrioNetoU: margen.netoSinIVA > 0 ? Math.ceil((c.costoUnitNetoARS * unidades) / margen.netoSinIVA) : null,
     // Unidades a vender para recuperar la plata que salió (sin contar créditos fiscales a recuperar)
     puntoEquilibrioU: margen.netoSinIVA > 0 ? Math.ceil(capital / margen.netoSinIVA) : null,
     // Tipo de cambio en el que el margen llega a cero
