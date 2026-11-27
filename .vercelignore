@@ -1,0 +1,12 @@
+# Lo que nunca se sube a Vercel (además de node_modules y .git)
+docs/privado.local
+*.local
+.env
+.env.*
+!.env.example
+.claude
+test-results*
+tests/playwright-report
+tests/.auth
+deploy-*.mjs
+set-meli-env.mjs
