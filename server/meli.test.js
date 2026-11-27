@@ -182,18 +182,23 @@ describe('handlers', () => {
     expect(meli.canjearCodigo).not.toHaveBeenCalled()
   })
 
+  // Tokens largos: el texto cifrado es aleatorio y podría contener uno corto ("AT") por casualidad
+  const TOKEN_ACCESO = 'APP_USR-acceso-de-prueba-123456'
+  const TOKEN_REFRESCO = 'TG-refresco-de-prueba-654321'
+
   test('callback + reclamar: los tokens viajan cifrados en cookie y se guardan para la org', async () => {
     const meli = {
-      canjearCodigo: vi.fn(async () => ({ access_token: 'AT', refresh_token: 'RT', user_id: 99, expires_in: 21600, scope: 'read' })),
+      canjearCodigo: vi.fn(async () => ({ access_token: TOKEN_ACCESO, refresh_token: TOKEN_REFRESCO, user_id: 99, expires_in: 21600, scope: 'read' })),
       guardarConexion: vi.fn(async () => {}),
     }
     const cb = fakeRes()
     await handlerCallback({ meli: () => meli, config: { appUrl: 'https://app', redirectUri: 'x' } })(
       { query: { code: 'c', state: 'abc' }, headers: { cookie: 'meli_state=abc' } }, cb)
     expect(cb.redirectUrl).toBe('https://app/?meli_ok=1')
-    expect(cb.redirectUrl).not.toContain('AT')
+    expect(cb.redirectUrl).not.toContain(TOKEN_ACCESO)
     const pendiente = cb.headers['set-cookie'].find(c => c.startsWith('meli_pendiente='))
-    expect(pendiente).not.toContain('AT')
+    expect(pendiente).not.toContain(TOKEN_ACCESO)
+    expect(pendiente).not.toContain(TOKEN_REFRESCO)
 
     const valor = decodeURIComponent(pendiente.split(';')[0].split('=')[1])
     const res = fakeRes()
@@ -201,7 +206,7 @@ describe('handlers', () => {
       { method: 'POST', query: { accion: 'reclamar' }, headers: { cookie: `meli_pendiente=${encodeURIComponent(valor)}` } }, res)
     expect(res.statusCode).toBe(200)
     expect(res.body).toMatchObject({ connected: true, user_id: '99' })
-    expect(meli.guardarConexion).toHaveBeenCalledWith('org-1', expect.objectContaining({ access_token: 'AT', refresh_token: 'RT' }), 'u-1')
+    expect(meli.guardarConexion).toHaveBeenCalledWith('org-1', expect.objectContaining({ access_token: TOKEN_ACCESO, refresh_token: TOKEN_REFRESCO }), 'u-1')
     expect(res.headers['set-cookie']).toContain('Max-Age=0')
   })
 
