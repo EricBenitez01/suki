@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { HttpError } from '../http.js'
 import {
   PROMPT_VERSION, SCHEMA_EXTRACCION, SISTEMA_EXTRACCION, SCHEMA_EVALUACION, SISTEMA_EVALUACION, SISTEMA_INVESTIGACION,
-  consultaInvestigacion, contextoOrg,
+  consultaInvestigacion, SISTEMA_RADAR, consultaRadar, SCHEMA_RADAR, SISTEMA_RADAR_EXTRACCION, contextoOrg,
 } from './prompts.js'
 
 export const MODELO_EXTRACCION = 'claude-haiku-4-5'
@@ -19,11 +19,12 @@ export const DOMINIOS_BLOQUEADOS = [
   'mercadolibre.com.co', 'mercadolibre.com.uy', 'mercadolibre.com.pe', 'mercadolibre.com.ve', 'mercadolibre.com.ec',
   'mercadopago.com', 'mercadopago.com.ar', 'mlstatic.com',
 ]
-const HERRAMIENTA_BUSQUEDA = {
-  type: 'web_search_20260209', name: 'web_search', max_uses: 3, blocked_domains: DOMINIOS_BLOQUEADOS,
+const herramientaBusqueda = maxUsos => ({
+  type: 'web_search_20260209', name: 'web_search', max_uses: maxUsos, blocked_domains: DOMINIOS_BLOQUEADOS,
   user_location: { type: 'approximate', country: 'AR', timezone: 'America/Argentina/Buenos_Aires' },
-}
+})
 const MAX_CONTINUACIONES = 3
+export const MAX_IDEAS_RADAR = 12
 
 // USD por millón de tokens (precios de lista)
 export const PRECIOS = {
@@ -95,16 +96,16 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
     return costo
   }
 
-  // Investigación web previa a la evaluación: regulación, reseñas y tendencias, con fuentes.
-  // Si falla (búsqueda deshabilitada en la cuenta de Anthropic, error de la API), la evaluación sigue sin ella.
-  async function investigar({ orgId, candidatoId, paquete }) {
-    const messages = [{ role: 'user', content: consultaInvestigacion(paquete) }]
+  // Búsqueda web con resumen y fuentes. No tira error: si falla (búsqueda deshabilitada en la
+  // cuenta de Anthropic, error de la API) devuelve resumen null y el motivo, y quien llama sigue sin ella.
+  async function buscarEnWeb({ orgId, candidatoId = null, sistema, consulta, maxUsos }) {
+    const messages = [{ role: 'user', content: consulta }]
     const contenido = []
     let costo = 0
     try {
       for (let i = 0; i <= MAX_CONTINUACIONES; i++) {
         const resp = await cliente.messages.create({
-          model: MODELO_INVESTIGACION, max_tokens: 4000, system: SISTEMA_INVESTIGACION, tools: [HERRAMIENTA_BUSQUEDA], messages,
+          model: MODELO_INVESTIGACION, max_tokens: 4000, system: sistema, tools: [herramientaBusqueda(maxUsos)], messages,
         })
         costo += await registrar(orgId, 'investigacion', resp, candidatoId)
         contenido.push(...(resp.content || []))
@@ -117,6 +118,35 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
       return { resumen: null, fuentes: [], costoUsd: costo, error: deshabilitada ? 'La búsqueda web está deshabilitada en la cuenta de Anthropic' : 'No se pudo investigar en la web' }
     }
     return { ...resumenConFuentes(contenido), costoUsd: costo }
+  }
+
+  // Investigación previa a la evaluación: regulación, reseñas y tendencias del candidato
+  function investigar({ orgId, candidatoId, paquete }) {
+    return buscarEnWeb({ orgId, candidatoId, sistema: SISTEMA_INVESTIGACION, consulta: consultaInvestigacion(paquete), maxUsos: 3 })
+  }
+
+  // Radar de los barridos: productos en alza en la web → ideas estructuradas.
+  // Dos pasos porque las citas de la búsqueda no conviven con la salida JSON.
+  async function radar({ orgId, categorias, perfilMd, topeUsd }) {
+    await controlarTope(orgId, topeUsd, 1)
+    const web = await buscarEnWeb({ orgId, sistema: SISTEMA_RADAR, consulta: consultaRadar({ categorias, perfilMd }), maxUsos: 5 })
+    if (!web.resumen) return { ideas: [], costoUsd: web.costoUsd, error: web.error || 'La búsqueda web no encontró nada' }
+
+    const resp = await cliente.messages.create({
+      model: MODELO_EXTRACCION,
+      max_tokens: 4000,
+      system: SISTEMA_RADAR_EXTRACCION,
+      messages: [{ role: 'user', content: `Investigación:\n${web.resumen}\n\nFuentes:\n${web.fuentes.map(f => `- ${f.titulo}: ${f.url}`).join('\n')}` }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA_RADAR } },
+    })
+    const costo = web.costoUsd + await registrar(orgId, 'investigacion', resp, null)
+    // Solo fuentes que de verdad citó la búsqueda (la extracción no puede inventar links)
+    const conocidas = new Map(web.fuentes.map(f => [f.url, f]))
+    const ideas = (primerTexto(resp).ideas || [])
+      .filter(i => i.producto?.trim() && i.busqueda?.trim())
+      .slice(0, MAX_IDEAS_RADAR)
+      .map(i => ({ ...i, fuentes: (i.fuentes || []).filter(u => conocidas.has(u)).map(u => conocidas.get(u)) }))
+    return { ideas, costoUsd: costo }
   }
 
   // contenido: { texto?, archivo?: { base64, mime } } — mime image/* o application/pdf
@@ -184,5 +214,5 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
     return { ...resultado, _cache: false, _evaluacionId: fila?.id, _costoUsd: costo, _modelo: resp.model || modelo }
   }
 
-  return { extraer, evaluar, investigar }
+  return { extraer, evaluar, investigar, radar }
 }

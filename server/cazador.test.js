@@ -192,6 +192,33 @@ describe('IA del Cazador', () => {
       expect(cliente.beta.messages.create.mock.calls[0][0].messages[0].content).not.toContain('investigacion_web')
     })
 
+    test('radar: busca en la web, extrae ideas y descarta links que la búsqueda no citó', async () => {
+      const ideas = { ideas: [
+        { producto: 'Lámpara con carga inalámbrica', busqueda: 'lampara carga inalambrica', por_que: 'Top en Amazon', precio_usd: 25, fuentes: ['https://www.enacom.gob.ar/x', 'https://inventado.com'] },
+        { producto: '', busqueda: 'x', por_que: 'sin nombre', precio_usd: null, fuentes: [] },
+      ] }
+      const cliente = {
+        messages: { create: vi.fn().mockResolvedValueOnce(busqueda('end_turn', conclusion)).mockResolvedValueOnce(respuestaClaude(ideas, { model: MODELO_EXTRACCION })) },
+      }
+      const datos = datosFalsos()
+      const r = await crearIA({ cliente, datos }).radar({ orgId: 'o', categorias: ['Computación'], perfilMd: 'tecnología', topeUsd: 20 })
+
+      const [web, extraccion] = cliente.messages.create.mock.calls.map(c => c[0])
+      expect(web.tools[0]).toMatchObject({ max_uses: 5 })
+      expect(web.messages[0].content).toContain('Computación')
+      expect(extraccion).toMatchObject({ model: 'claude-haiku-4-5', output_config: { format: { type: 'json_schema' } } })
+      expect(r.ideas).toHaveLength(1)
+      expect(r.ideas[0].fuentes).toEqual([{ url: 'https://www.enacom.gob.ar/x', titulo: 'ENACOM', cita: 'equipos Bluetooth' }])
+      expect(datos.costos.map(c => c.operacion)).toEqual(['investigacion', 'investigacion'])
+    })
+
+    test('radar sin resultados de la web no gasta la extracción', async () => {
+      const cliente = { messages: { create: vi.fn().mockRejectedValue(Object.assign(new Error('boom'), { status: 500 })) } }
+      const r = await crearIA({ cliente, datos: datosFalsos() }).radar({ orgId: 'o', categorias: [], topeUsd: 20 })
+      expect(r).toMatchObject({ ideas: [], error: 'No se pudo investigar en la web' })
+      expect(cliente.messages.create).toHaveBeenCalledTimes(1)
+    })
+
     test('apagada en el perfil no busca', async () => {
       const cliente = { messages: { create: vi.fn() }, beta: { messages: { create: vi.fn(async () => respuestaClaude(EVALUACION)) } } }
       const out = await crearIA({ cliente, datos: datosFalsos() }).evaluar({ orgId: 'o', paquete: {}, topeUsd: 20 })

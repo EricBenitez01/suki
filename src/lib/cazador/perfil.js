@@ -13,12 +13,13 @@ export const SUPUESTOS_POR_DEFECTO = {
   topeIaUsd: 20,                  // tope mensual de gasto en IA
   modeloEvaluacion: 'claude-opus-5',
   buscarEnWeb: true,              // investigación web antes de evaluar (regulación, reseñas, tendencias; nunca ML)
+  radarWeb: true,                 // en cada barrido, buscar en la web productos en alza (nunca ML) y validarlos con la API de ML
   percentilPrecio: 50,
   umbralesDemanda: { alta: 5000, media: 1000, baja: 100 },
   // Cargos de venta por defecto (se pisan con los de ML cuando hay token)
   venta: { comisionPct: 15, cuotasPct: 0, cargoFijo: 0, envio: 0, adsPct: 7, iibbPct: 3.5, ivaPct: 21 },
   excluirMarcas: [],
-  sitesBarrido: ['MLB', 'MLM'],
+  sitesBarrido: ['MLA', 'MLB', 'MLM'],  // Argentina: lo que se busca cada vez más acá, contra la oferta local
   cuotaBase: null,                // null = 5% / 10% / 15%; la recalibra el aprendizaje
   categorias: ['MLA1648', 'MLA1051', 'MLA1000', 'MLA1039', 'MLA1144', 'MLA5725', 'MLA1384'],
 }

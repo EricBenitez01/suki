@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { HttpError, responderError, bearer, exigirMetodo, exigirEscritura } from '../http.js'
 import { clienteServicio, usuarioDeRequest } from '../supabase.js'
 import { crearMeli, repoConexiones } from '../meli.js'
-import { datosCazador, clienteUsuario } from '../cazador/datos.js'
+import { datosCazador, clienteUsuario, datosIA } from '../cazador/datos.js'
 import { crearIA } from '../cazador/ia.js'
 import { crearWorker } from '../cazador/barrido.js'
 import { datosWorker } from '../cazador/datos-worker.js'
@@ -25,7 +25,15 @@ function depsPorDefecto(deps) {
     datos: (req, usuario) => datosCazador({ dbUsuario: clienteUsuario(bearer(req)), dbServicio: clienteServicio(), orgId: usuario.orgId }),
     meli: () => crearMeli({ repo: repoConexiones(clienteServicio()) }),
     ia: datos => crearIA({ cliente: new Anthropic(), datos }),
-    worker: () => crearWorker({ datos: datosWorker(clienteServicio()), meli: crearMeli({ repo: repoConexiones(clienteServicio()) }) }),
+    worker: () => {
+      const db = clienteServicio()
+      return crearWorker({
+        datos: datosWorker(db),
+        meli: crearMeli({ repo: repoConexiones(db) }),
+        // Radar web de los barridos: solo si hay clave de Anthropic
+        ia: process.env.ANTHROPIC_API_KEY ? crearIA({ cliente: new Anthropic(), datos: datosIA(db) }) : null,
+      })
+    },
     secretoCron: process.env.CAZADOR_CRON_SECRET,
     ...deps,
   }

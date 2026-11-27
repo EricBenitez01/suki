@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from 'vitest'
-import { planificar, proximaEjecucion, categoriaEnSitio, crearWorker } from './cazador/barrido.js'
+import { planificar, proximaEjecucion, categoriaEnSitio, crearWorker, refDeIdea } from './cazador/barrido.js'
 import { handlerCazador } from './handlers/cazador.js'
 
 // ── cola y base en memoria con la misma interfaz que datosWorker ────────────
@@ -46,13 +46,16 @@ function datosMemoria({ cupo = () => true } = {}) {
     perfil: async () => null,
     reglas: async () => [],
     crearAlerta: async (org_id, f) => { db.alertas.push({ org_id, ...f }) },
+    planDeOrg: async () => 'cazador',
   }
 }
 
 // ML simulado: MLB con un ítem y un producto destacados y una tendencia
 const HACE_6_MESES = new Date(Date.parse('2026-11-26') - 6 * 30.44 * 864e5).toISOString()
-function meliSimulado({ fallar = null } = {}) {
+function meliSimulado({ fallar = null, extra = {} } = {}) {
   const respuestas = {
+    '/categories/MLB1648': { children_categories: [] },
+    ...extra,
     '/highlights/MLB/category/MLB1648': { content: [{ id: 'MLB111', type: 'ITEM', position: 1 }, { id: 'MLB222', type: 'PRODUCT', position: 2 }, { id: 'MLBU9', type: 'USER_PRODUCT', position: 3 }] },
     '/trends/MLB/MLB1648': [{ keyword: 'monitor portatil' }],
     '/products/search?status=active&site_id=MLB&q=monitor%20portatil&limit=2': { results: [{ id: 'MLB333' }] },
@@ -96,14 +99,21 @@ async function correrHastaVaciar(worker, datos) {
 }
 
 describe('planificación', () => {
-  test('destacados y tendencias por país y categoría', () => {
+  test('destacados, tendencias y subcategorías por país y categoría; el radar primero', () => {
     expect(categoriaEnSitio('MLA1648', 'MLB')).toBe('MLB1648')
     expect(planificar({ sites: ['MLB', 'MLM'], categorias: ['MLA1648'] })).toEqual([
       { tipo: 'destacados', payload: { site: 'MLB', categoria: 'MLB1648' } },
       { tipo: 'tendencias', payload: { site: 'MLB', categoria: 'MLB1648' } },
+      { tipo: 'subcategorias', payload: { site: 'MLB', categoria: 'MLB1648' } },
       { tipo: 'destacados', payload: { site: 'MLM', categoria: 'MLM1648' } },
       { tipo: 'tendencias', payload: { site: 'MLM', categoria: 'MLM1648' } },
+      { tipo: 'subcategorias', payload: { site: 'MLM', categoria: 'MLM1648' } },
     ])
+    expect(planificar({ sites: ['MLB'], categorias: ['MLA1648'], radar: true })[0]).toEqual({ tipo: 'radar', payload: { categorias: ['MLA1648'] } })
+  })
+
+  test('cada idea del radar tiene una referencia estable', () => {
+    expect(refDeIdea('Lámpara de escritorio con carga inalámbrica!')).toBe('web:lampara-de-escritorio-con-carga-inalambrica')
   })
 
   test('la corrida semanal cae el día elegido a las 6 de Argentina', () => {
@@ -132,6 +142,69 @@ describe('worker de barridos', () => {
     expect(datos.db.alertas[0].titulo).toBe('2 oportunidades nuevas del barrido')
     // USER_PRODUCT no se procesa
     expect(datos.db.jobs.some(j => j.payload.id === 'MLBU9')).toBe(false)
+  })
+
+  test('baja a las subcategorías más grandes con sus destacados y tendencias', async () => {
+    const datos = datosMemoria()
+    const meli = meliSimulado({ extra: { '/categories/MLB1648': { children_categories: [
+      { id: 'MLB9', total_items_in_this_category: 10 }, { id: 'MLB7', total_items_in_this_category: 900 },
+    ] } } })
+    const worker = crearWorker({ datos, meli, ahora: () => datos.reloj.ahora })
+    await worker.iniciarRun({ orgId: 'org', sites: ['MLB'], categorias: ['MLA1648'], tc: 1500 })
+    await worker.tick()
+    const hijos = datos.db.jobs.filter(j => j.payload.padre === 'MLB1648').map(j => `${j.tipo}:${j.payload.categoria}`)
+    expect(hijos).toEqual(['destacados:MLB7', 'tendencias:MLB7', 'destacados:MLB9', 'tendencias:MLB9'])
+  })
+
+  test('en Argentina mide la competencia del mismo producto y no lo toma como precio de origen', async () => {
+    const datos = datosMemoria()
+    const meli = meliSimulado({ extra: {
+      '/highlights/MLA/category/MLA1648': { content: [{ id: 'MLA900', type: 'PRODUCT', position: 1 }] },
+      '/trends/MLA/MLA1648': [],
+      '/categories/MLA1648': { children_categories: [] },
+      '/products/MLA900': { id: 'MLA900', site_id: 'MLA', name: 'Monitor 15 pulgadas', domain_id: 'MLA-COMPUTER_MONITORS', attributes: [], pictures: [], buy_box_winner: { price: 220000, currency_id: 'ARS' } },
+    } })
+    const worker = crearWorker({ datos, meli, ahora: () => datos.reloj.ahora })
+    await worker.iniciarRun({ orgId: 'org', sites: ['MLA'], categorias: ['MLA1648'], tc: 1500 })
+    await correrHastaVaciar(worker, datos)
+    const c = datos.db.candidatos.find(x => x.ref_origen === 'MLA900')
+    expect(c).toMatchObject({ etapa: 'enriquecido', domain_id: 'MLA-COMPUTER_MONITORS' })
+    const tipos = datos.db.observaciones.filter(o => o.candidato_id === c.id).map(o => o.tipo)
+    expect(tipos).toEqual(expect.arrayContaining(['comparable', 'acumulado', 'posicion']))
+    expect(tipos).not.toContain('precio_origen')
+  })
+
+  test('radar web: valida cada idea en el catálogo argentino y, si no está, la deja como idea a revisar', async () => {
+    const datos = datosMemoria()
+    const ia = { radar: vi.fn(async () => ({ costoUsd: 0.12, ideas: [
+      { producto: 'Monitor portátil', busqueda: 'monitor portatil', por_que: 'Viral en TikTok', precio_usd: 60, fuentes: [{ url: 'https://ejemplo.com/a', titulo: 'A' }] },
+      { producto: 'Lámpara de escritorio con carga inalámbrica', busqueda: 'lampara carga inalambrica', por_que: 'Top en Amazon', precio_usd: null, fuentes: [] },
+    ] })) }
+    const meli = meliSimulado({ extra: {
+      '/products/search?status=active&site_id=MLA&q=monitor%20portatil&limit=2': { results: [{ id: 'MLA900' }] },
+      '/products/search?status=active&site_id=MLA&q=lampara%20carga%20inalambrica&limit=2': { results: [] },
+      '/products/MLA900': { id: 'MLA900', site_id: 'MLA', name: 'Monitor 15 pulgadas', domain_id: 'MLA-COMPUTER_MONITORS', attributes: [], pictures: [] },
+    } })
+    const worker = crearWorker({ datos, meli, ia, ahora: () => datos.reloj.ahora })
+    await worker.iniciarRun({ orgId: 'org', sites: ['MLB'], categorias: ['MLA1648'], tc: 1500 })
+    await correrHastaVaciar(worker, datos)
+
+    expect(ia.radar).toHaveBeenCalledWith(expect.objectContaining({ orgId: 'org', categorias: ['Computación'], topeUsd: 20 }))
+    const monitor = datos.db.candidatos.find(x => x.ref_origen === 'MLA900')
+    expect(monitor.analisis.radar.por_que).toBe('Viral en TikTok')
+    expect(datos.db.observaciones.find(o => o.candidato_id === monitor.id && o.fuente === 'web')).toMatchObject({ tipo: 'tendencia', site_id: null })
+
+    const lampara = datos.db.candidatos.find(x => x.ref_origen === 'web:lampara-de-escritorio-con-carga-inalambrica')
+    expect(lampara).toMatchObject({ titulo: 'Lámpara de escritorio con carga inalámbrica', etapa: 'detectado', origen_ingreso: 'barrido' })
+    expect(lampara.analisis.radar.sinCatalogoMla).toBe(true)
+    expect(datos.db.runs[0].estado).toBe('ok')
+  })
+
+  test('sin IA configurada el barrido corre igual, sin radar', async () => {
+    const datos = datosMemoria()
+    const worker = crearWorker({ datos, meli: meliSimulado(), ahora: () => datos.reloj.ahora })
+    await worker.iniciarRun({ orgId: 'org', sites: ['MLB'], categorias: ['MLA1648'], tc: 1500 })
+    expect(datos.db.jobs.some(j => j.tipo === 'radar')).toBe(false)
   })
 
   test('la semana siguiente no duplica: suma la nueva lectura a la serie', async () => {

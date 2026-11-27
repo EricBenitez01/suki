@@ -8,6 +8,7 @@ import {
 import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
 import { supuestosEfectivos, ETAPAS, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
 import { RECOMENDACIONES } from '../../lib/cazador/puntaje.js'
+import { SITIOS } from '../../lib/cazador/barridos.js'
 import { BadgeRecomendacion } from './comunes.jsx'
 import { leerArchivoBase64 } from './NuevoCandidatoModal.jsx'
 
@@ -168,6 +169,33 @@ export function Cotizacion({ candidato, cotizacion, onGuardada }) {
 }
 
 // ── Mercado ─────────────────────────────────────────────────────────────────
+const nombreSitio = id => SITIOS.find(s => s.id === id)?.nombre || id
+
+// Señal que trajo al candidato: puesto en los más vendidos, búsqueda en tendencia o radar web
+export function textoSenal(o) {
+  if (o.tipo === 'posicion') return `Puesto ${o.posicion} entre los más vendidos de ${nombreSitio(o.site_id)}`
+  if (o.fuente === 'web') return `Radar web: ${o.metricas?.por_que || 'producto en alza'}`
+  return `Búsqueda en tendencia en ${nombreSitio(o.site_id)}: "${o.metricas?.palabra}"`
+}
+
+function PorQueAparecio({ senales, radar }) {
+  if (!senales.length && !radar?.sinCatalogoMla) return null
+  return (
+    <div className="form-group">
+      <div className="form-label">Por qué apareció</div>
+      <ul className="cz-list">
+        {senales.slice(0, 6).map(o => (
+          <li key={o.id}>
+            {textoSenal(o)} <span className="cz-fuente">({new Date(o.observado_at).toLocaleDateString('es-AR')})</span>
+            {(o.metricas?.fuentes || []).slice(0, 3).map(f => <a key={f.url} href={f.url} target="_blank" rel="noreferrer noopener" style={{ marginLeft: 8 }}>{f.titulo} ↗</a>)}
+          </li>
+        ))}
+        {radar?.sinCatalogoMla && <li>No está en el catálogo de ML Argentina: puede ser un hueco o venderse como publicación suelta. Buscalo antes de cotizar.</li>}
+      </ul>
+    </div>
+  )
+}
+
 export function Mercado({ candidato, observaciones, onCambio }) {
   const showToast = useToast()
   const [links, setLinks] = useState('')
@@ -177,6 +205,7 @@ export function Mercado({ candidato, observaciones, onCambio }) {
   const comparables = observaciones.filter(o => o.tipo === 'comparable')
   const demanda = observaciones.filter(o => ['mensual', 'delta', 'acumulado'].includes(o.tipo))
   const origen = observaciones.filter(o => o.tipo === 'precio_origen')
+  const senales = observaciones.filter(o => o.tipo === 'posicion' || o.tipo === 'tendencia')
 
   const enriquecer = async () => {
     setEnriqueciendo(true)
@@ -198,6 +227,7 @@ export function Mercado({ candidato, observaciones, onCambio }) {
 
   return (
     <Seccion titulo="Mercado en Argentina">
+      <PorQueAparecio senales={senales} radar={candidato.analisis?.radar} />
       {origen.length > 0 && (
         <div className="cz-fuente" style={{ marginBottom: 8 }}>
           Precio en origen: {origen.slice(0, 3).map(o => `${o.site_id} ${o.moneda} ${fmt(Number(o.precio), 0)}`).join(' · ')}

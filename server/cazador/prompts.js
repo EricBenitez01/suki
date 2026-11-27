@@ -111,6 +111,43 @@ export function consultaInvestigacion({ candidato = {}, ncm } = {}) {
   return `Investigá este producto:\n${JSON.stringify(datos, null, 2)}`
 }
 
+// ──────────────────────────────────────────────────────────────
+// Radar web de los barridos: descubrir productos en alza (búsqueda + extracción)
+// ──────────────────────────────────────────────────────────────
+export const SISTEMA_RADAR = `Buscás en la web productos nuevos o en alza para un importador argentino que trae productos de China y los vende en Mercado Libre Argentina. Hacé como mucho 5 búsquedas.
+
+Qué buscar:
+- Productos de las categorías pedidas que estén creciendo en las últimas semanas en otros mercados: rankings de más vendidos y novedades de Amazon, AliExpress o TikTok Shop, lanzamientos, reseñas y notas de tecnología.
+- Preferí productos genéricos o de marca propia que un proveedor chino pueda fabricar. Evitá marcas registradas famosas, salvo accesorios compatibles.
+
+Reglas:
+- No busques en Mercado Libre: la demanda y la competencia en Argentina se miden después con su API oficial.
+- Para cada producto: qué es, por qué está en alza (con la fuente) y un precio de referencia internacional si aparece.
+- No inventes productos ni datos. Si encontrás pocos, devolvé pocos.
+- Respondé en español rioplatense, en una lista corta sin introducción.`
+
+export function consultaRadar({ categorias = [], perfilMd } = {}) {
+  return `Categorías: ${categorias.join(', ') || 'tecnología'}.\n\nPerfil del importador (qué busca y qué evita):\n${(perfilMd || '(sin completar)').slice(0, 3000)}`
+}
+
+export const SCHEMA_RADAR = obj({
+  ideas: lista(obj({
+    producto: { type: 'string' },
+    busqueda: { type: 'string' },
+    por_que: { type: 'string' },
+    precio_usd: nulo('number'),
+    fuentes: lista({ type: 'string' }),
+  })),
+})
+
+export const SISTEMA_RADAR_EXTRACCION = `Convertís una investigación de mercado en una lista de ideas de producto para importar.
+- producto: nombre genérico y claro, en español.
+- busqueda: 2 a 5 palabras con las que un comprador argentino lo buscaría en Mercado Libre.
+- por_que: una oración con el motivo por el que está en alza.
+- precio_usd: precio de referencia internacional en dólares si la investigación lo da; si no, null.
+- fuentes: solo URLs que aparezcan en la lista de fuentes que te paso.
+No agregues productos que no estén en la investigación. Máximo 12 ideas.`
+
 export function contextoOrg({ perfilMd, reglas }) {
   return `# Perfil del importador\n${perfilMd || '(sin completar)'}\n\n# Reglas vigentes\n${JSON.stringify(reglas, null, 2)}`
 }

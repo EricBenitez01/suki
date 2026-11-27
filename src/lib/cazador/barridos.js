@@ -11,6 +11,12 @@ export const SITIOS = [
 
 export const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
+// Categorías sugeridas (IDs de ML Argentina; se traducen a cada país)
+export const NOMBRES_CATEGORIAS = {
+  MLA1648: 'Computación', MLA1051: 'Celulares y Teléfonos', MLA1000: 'Electrónica, Audio y Video', MLA1039: 'Cámaras y Accesorios',
+  MLA1144: 'Consolas y Videojuegos', MLA5725: 'Accesorios para Vehículos', MLA1384: 'Bebés',
+}
+
 export function categoriaEnSitio(categoriaMla, site) {
   return String(categoriaMla).replace(/^[A-Z]{3}/, site)
 }

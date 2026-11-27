@@ -70,5 +70,7 @@ export function datosWorker(db) {
     perfil: async orgId => ok(await t('cazador_perfil').select('*').eq('org_id', orgId).order('version', { ascending: false }).limit(1).maybeSingle()),
     reglas: async orgId => ok(await t('cazador_reglas_vigentes').select('*').eq('org_id', orgId)) || [],
     crearAlerta: async (orgId, fila) => ok(await t('cazador_alertas').insert({ ...fila, org_id: orgId })),
+    // El plan está en cada perfil y es el mismo para toda la org
+    planDeOrg: async orgId => ok(await t('profiles').select('plan').eq('org_id', orgId).limit(1).maybeSingle())?.plan || 'starter',
   }
 }

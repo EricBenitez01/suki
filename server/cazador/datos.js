@@ -66,6 +66,14 @@ export function datosCazador({ dbUsuario, dbServicio, orgId }) {
     guardarSeguimiento: async filas => filas.length
       ? ok(await s('cazador_seguimiento').upsert(filas.map(f => ({ ...f, org_id: orgId })), { onConflict: 'candidato_id,mes' }).select('id'))
       : [],
+    ...datosIA(dbServicio),
+  }
+}
+
+// Gasto, uso y caché de la IA (service role, siempre filtrando por org). Lo usan la API y el worker.
+export function datosIA(dbServicio) {
+  const s = t => dbServicio.from(t)
+  return {
     gastoIaMes: async (org, fecha = new Date()) => {
       const filas = ok(await s('cazador_costos_ia').select('costo_usd').eq('org_id', org).gte('fecha', inicioDeMes(fecha)).limit(10000))
       return (filas || []).reduce((t, f) => t + Number(f.costo_usd || 0), 0)

@@ -55,6 +55,14 @@ Complementa a [PLAN.md](PLAN.md). Describe lo que está construido, cómo se con
 - Investigación web antes de evaluar (se apaga en el perfil): `claude-sonnet-5` con la búsqueda web de la API de Claude (`web_search_20260209`, hasta 3 búsquedas, US$10 cada 1.000). Busca regulación, reseñas y tendencias; los dominios de Mercado Libre y Mercado Pago están bloqueados (ML solo por su API oficial). El resumen y sus fuentes se guardan con la evaluación. Si la búsqueda falla o está deshabilitada en la cuenta de Anthropic, se evalúa sin ella. Es una llamada aparte porque las citas de la búsqueda no conviven con la salida JSON.
 - Tope mensual: el menor entre el perfil y el plan. Cada llamada queda en `cazador_costos_ia`.
 
+## Descubrimiento (barridos)
+
+- Por cada país y categoría: los 20 más vendidos (`/highlights`), las búsquedas en tendencia (`/trends`) y lo mismo en las 12 subcategorías más grandes (`/categories/{id}`). Tope de 300 fichas por corrida.
+- Argentina como fuente: para un producto de catálogo de MLA se mide la competencia del mismo producto (`/products/{id}/items`), y su precio no cuenta como precio de origen.
+- Radar web (se apaga en el perfil, requiere `ANTHROPIC_API_KEY`): `claude-sonnet-5` hace hasta 5 búsquedas web (Mercado Libre bloqueado) y `claude-haiku-4-5` convierte el resultado en hasta 12 ideas con sus fuentes. Cada idea se busca en el catálogo de MLA: si está, se analiza con su competencia; si no, entra como idea a revisar (`ref_origen = web:<slug>`, sin repetir entre semanas). Unos US$0,15 por corrida.
+- Cada candidato muestra en "Mercado" por qué apareció: puesto en los más vendidos, búsqueda en tendencia o el motivo del radar con sus links.
+- Botón "Enviar al Cazador": marcador del navegador que abre la app con la página del proveedor en el fragmento de la URL (`#…`, no viaja a ningún servidor) y la carga de cotización ya completa. Ver `src/lib/cazador/marcador.js`.
+
 ## Tests
 
 ```bash

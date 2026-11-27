@@ -4,6 +4,9 @@
 // Trabajos (cazador_jobs.tipo):
 //   destacados  {site, categoria}       → top 20 más vendidos de la categoría
 //   tendencias  {site, categoria}       → palabras clave de la semana
+//   subcategorias {site, categoria}     → destacados y tendencias de las subcategorías más grandes
+//   radar       {categorias}            → productos en alza en la web (IA + búsqueda web, nunca ML)
+//   idea        {idea}                  → busca la idea del radar en el catálogo de ML Argentina
 //   palabra     {site, palabra}         → productos de catálogo para esa palabra
 //   detalle     {site, tipo, id, ...}   → ficha + competencia en MLA + prefiltro
 //   cerrar      {}                      → cierra la corrida y avisa
@@ -12,24 +15,36 @@ import { estadisticasPrecios } from '../../src/lib/cazador/precios.js'
 import { estimarVentasMes } from '../../src/lib/cazador/demanda.js'
 import { reglasDeFilas } from '../../src/lib/cazador/entrada.js'
 import { supuestosEfectivos } from '../../src/lib/cazador/perfil.js'
-import { categoriaEnSitio, proximaEjecucion } from '../../src/lib/cazador/barridos.js'
+import { topeIaEfectivo } from '../../src/lib/cazador/planes.js'
+import { categoriaEnSitio, proximaEjecucion, NOMBRES_CATEGORIAS } from '../../src/lib/cazador/barridos.js'
 import * as ml from './ml.js'
 
-export const LIMITES = { palabrasPorCategoria: 8, productosPorPalabra: 2, detallesPorRun: 150, intentosMax: 3 }
+export const LIMITES = {
+  palabrasPorCategoria: 8, productosPorPalabra: 2, subcategoriasPorCategoria: 12, detallesPorRun: 300, intentosMax: 3,
+}
 const SEMANA_MS = 7 * 24 * 3600 * 1000
 
 export { categoriaEnSitio, proximaEjecucion }
 
-export function planificar({ sites, categorias }) {
-  const jobs = []
+export function planificar({ sites, categorias, radar = false }) {
+  // El radar va primero: sus ideas no deben quedarse sin cupo de detalles
+  const jobs = radar ? [{ tipo: 'radar', payload: { categorias } }] : []
   for (const site of sites) {
     for (const cat of categorias) {
       const categoria = categoriaEnSitio(cat, site)
       jobs.push({ tipo: 'destacados', payload: { site, categoria } })
       jobs.push({ tipo: 'tendencias', payload: { site, categoria } })
+      jobs.push({ tipo: 'subcategorias', payload: { site, categoria } })
     }
   }
   return jobs
+}
+
+// "Monitor portátil 15" → "web:monitor-portatil-15" (para no repetir la misma idea cada semana)
+export function refDeIdea(producto) {
+  const slug = String(producto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+  return `web:${slug}`
 }
 
 const esGenerica = marca => !marca || /^(gen[eé]ric[oa]|sin marca|otr[oa]s?|no aplica|n\/a)$/i.test(String(marca).trim())
@@ -53,6 +68,63 @@ async function palabra(ctx, job) {
   const { site, categoria, palabra: q } = job.payload
   const data = await ml.get(ctx.meli, job.org_id, `/products/search?status=active&site_id=${site}&q=${encodeURIComponent(q)}&limit=${LIMITES.productosPorPalabra}`)
   return (data?.results || []).map(p => ({ tipo: 'detalle', payload: { site, categoria, tipo: 'PRODUCT', id: p.id, palabra: q, fuente: 'ml_trends' } }))
+}
+
+// Las subcategorías tienen sus propios más vendidos y tendencias: ahí está la mayor parte de las señales
+async function subcategorias(ctx, job) {
+  const { site, categoria } = job.payload
+  const data = await ml.get(ctx.meli, job.org_id, `/categories/${categoria}`)
+  return (data?.children_categories || [])
+    .sort((a, b) => (b.total_items_in_this_category || 0) - (a.total_items_in_this_category || 0))
+    .slice(0, LIMITES.subcategoriasPorCategoria)
+    .flatMap(h => [
+      { tipo: 'destacados', payload: { site, categoria: h.id, padre: categoria } },
+      { tipo: 'tendencias', payload: { site, categoria: h.id, padre: categoria } },
+    ])
+}
+
+async function radar(ctx, job) {
+  if (!ctx.ia) throw Object.assign(new Error('Falta ANTHROPIC_API_KEY en el servidor: el radar web no corrió'), { status: 403 })
+  const org = job.org_id
+  const perfil = await ctx.datos.perfil(org)
+  const s = supuestosEfectivos(perfil)
+  const r = await ctx.ia.radar({
+    orgId: org,
+    categorias: (job.payload.categorias || []).map(c => NOMBRES_CATEGORIAS[c] || c),
+    perfilMd: perfil?.contenido_md,
+    topeUsd: topeIaEfectivo(await ctx.datos.planDeOrg(org), s.topeIaUsd),
+  })
+  if (!r.ideas.length && r.error) throw Object.assign(new Error(`Radar web: ${r.error}`), { status: 403 })
+  return r.ideas.map(i => ({ tipo: 'idea', payload: { idea: i } }))
+}
+
+// Idea del radar → catálogo de ML Argentina. Si está, se analiza como cualquier detalle (con su
+// competencia). Si no está en el catálogo, entra igual como idea a revisar: puede ser un hueco.
+async function idea(ctx, job) {
+  const org = job.org_id
+  const i = job.payload.idea
+  const data = await ml.get(ctx.meli, org, `/products/search?status=active&site_id=MLA&q=${encodeURIComponent(i.busqueda)}&limit=${LIMITES.productosPorPalabra}`)
+  const productos = data?.results || []
+  const senal = { producto: i.producto, por_que: i.por_que, fuentes: i.fuentes || [], precio_usd: i.precio_usd ?? null }
+  if (productos.length) {
+    return productos.map(p => ({ tipo: 'detalle', payload: { site: 'MLA', tipo: 'PRODUCT', id: p.id, palabra: i.busqueda, fuente: 'web', senal } }))
+  }
+  const ref = refDeIdea(i.producto)
+  if (await ctx.datos.candidatoPorRef(org, ref)) {
+    await ctx.datos.sumarRun(job.run_id, { repetidos: 1 })
+    return []
+  }
+  const candidato = await ctx.datos.crearCandidato(org, {
+    titulo: i.producto, ref_origen: ref, origen_ingreso: 'barrido', barrido_run_id: job.run_id, etapa: 'detectado',
+    analisis: { radar: { ...senal, sinCatalogoMla: true } },
+  })
+  if (!candidato) return []
+  await ctx.datos.agregarObservaciones(org, [{
+    candidato_id: candidato.id, fuente: 'web', tipo: 'tendencia', ref_externa: ref, confianza: 'baja',
+    precio: senal.precio_usd, moneda: senal.precio_usd != null ? 'USD' : null, metricas: { ...senal, palabra: i.busqueda },
+  }])
+  await ctx.datos.sumarRun(job.run_id, { nuevos: 1 })
+  return []
 }
 
 async function fichaDeOrigen(ctx, orgId, { tipo, id }) {
@@ -94,8 +166,13 @@ async function detalle(ctx, job) {
   if (!origen) return []
 
   const posicion = p.posicion ? [{ fuente: 'ml_highlights', tipo: 'posicion', site_id: p.site, ref_externa: p.id, posicion: p.posicion, metricas: { categoria: p.categoria } }] : []
-  const tendencia = p.palabra ? [{ fuente: 'ml_trends', tipo: 'tendencia', site_id: p.site, ref_externa: p.id, metricas: { palabra: p.palabra, categoria: p.categoria } }] : []
-  const obsOrigen = [...origen.observaciones, ...posicion, ...tendencia]
+  const web = p.fuente === 'web'
+  const tendencia = p.palabra ? [{
+    fuente: web ? 'web' : 'ml_trends', tipo: 'tendencia', site_id: web ? null : p.site, ref_externa: p.id,
+    metricas: { palabra: p.palabra, categoria: p.categoria, ...(p.senal || {}) },
+  }] : []
+  // En Argentina el precio del propio producto ya está en la competencia: no es un "precio de origen"
+  const obsOrigen = [...(p.site === 'MLA' ? [] : origen.observaciones), ...posicion, ...tendencia]
 
   // Ya lo teníamos: suma las lecturas de esta semana a la serie histórica
   const existente = await ctx.datos.candidatoPorRef(org, origen.ficha.ref_origen)
@@ -107,7 +184,10 @@ async function detalle(ctx, job) {
 
   // Prefiltro sin IA: lo que se puede evaluar sin cotización
   const site = p.site
-  const mercadoMla = site === 'MLA' ? { comparables: [], dominio: origen.ficha.domain_id } : await mercadoEnMLA(ctx, org, origen.ficha)
+  // En Argentina se mide la competencia del mismo producto de catálogo; desde otro país, la del equivalente
+  const mercadoMla = site === 'MLA' && p.tipo === 'PRODUCT'
+    ? { comparables: await ml.competenciaDeProducto(ctx.meli, org, p.id), productoMla: { id: p.id, nombre: origen.ficha.titulo }, dominio: origen.ficha.domain_id }
+    : await mercadoEnMLA(ctx, org, origen.ficha)
   const comparablesObs = mercadoMla.comparables
   const agregada = ml.demandaAgregada(comparablesObs)
   const stats = estadisticasPrecios(comparablesObs.map(c => ({ precio: c.precio, vendidos: c.valor, internacional: c.metricas?.internacional, marca: c.metricas?.marca })))
@@ -136,7 +216,7 @@ async function detalle(ctx, job) {
     origen_ingreso: 'barrido',
     barrido_run_id: job.run_id,
     etapa: comparablesObs.length ? 'enriquecido' : 'detectado',
-    analisis: { prefiltro, mercado: stats, ventasMes: ventas, productoMla: mercadoMla.productoMla },
+    analisis: { prefiltro, mercado: stats, ventasMes: ventas, productoMla: mercadoMla.productoMla, ...(p.senal && { radar: p.senal }) },
   })
   if (!candidato) { // otra instancia lo creó en paralelo
     await ctx.datos.sumarRun(job.run_id, { repetidos: 1 })
@@ -163,11 +243,11 @@ async function cerrar(ctx, job) {
   return []
 }
 
-const PROCESADORES = { destacados, tendencias, palabra, detalle, cerrar }
+const PROCESADORES = { destacados, tendencias, subcategorias, radar, idea, palabra, detalle, cerrar }
 
 // ── worker ──────────────────────────────────────────────────────────────────
-export function crearWorker({ datos, meli, ahora = () => Date.now(), presupuestoMs = 45_000 }) {
-  const ctx = { datos, meli, ahora }
+export function crearWorker({ datos, meli, ia = null, ahora = () => Date.now(), presupuestoMs = 45_000 }) {
+  const ctx = { datos, meli, ia, ahora }
 
   async function programarVencidos() {
     const vencidos = await datos.barridosVencidos(new Date(ahora()).toISOString())
@@ -179,7 +259,9 @@ export function crearWorker({ datos, meli, ahora = () => Date.now(), presupuesto
   }
 
   async function iniciarRun({ orgId, barrido = null, sites, categorias, modo = 'manual', userId = null, tc = null }) {
-    const params = { sites: sites || barrido?.sites, categorias: categorias || barrido?.categorias, tc }
+    // El radar web se prende o apaga en el perfil (por defecto, prendido); sin IA configurada no se planifica
+    const radarWeb = !!ia && supuestosEfectivos(await datos.perfil(orgId)).radarWeb !== false
+    const params = { sites: sites || barrido?.sites, categorias: categorias || barrido?.categorias, tc, radar: radarWeb }
     if (!params.sites?.length || !params.categorias?.length) throw new Error('Elegí al menos un país y una categoría')
     const run = await datos.crearRun(orgId, { barrido_id: barrido?.id ?? null, modo, estado: 'corriendo', parametros: params, inicio: new Date(ahora()).toISOString(), created_by: userId })
     const jobs = planificar(params)

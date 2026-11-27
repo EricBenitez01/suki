@@ -15,7 +15,7 @@ export default function BienvenidaCazador({ onListo }) {
   const [paso, setPaso] = useState(1)
   const [md, setMd] = useState(PERFIL_MD_EJEMPLO)
   const [s, setS] = useState({ ...SUPUESTOS_POR_DEFECTO })
-  const [barrido, setBarrido] = useState({ activo: true, dia_semana: 1, sites: ['MLB', 'MLM'], categorias: ['MLA1648', 'MLA1051'] })
+  const [barrido, setBarrido] = useState({ activo: true, dia_semana: 1, sites: ['MLA', 'MLB', 'MLM'], categorias: ['MLA1648', 'MLA1051'] })
   const [guardando, setGuardando] = useState(false)
   const set = (k, v) => setS(x => ({ ...x, [k]: v }))
   const num = v => (v === '' ? null : Number(v))
@@ -71,7 +71,7 @@ export default function BienvenidaCazador({ onListo }) {
               <>
                 <div className="form-group" style={{ marginTop: 10 }}><label className="form-label">Mercados</label>
                   <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
-                    {SITIOS.filter(x => x.id !== 'MLA').map(x => <label key={x.id}><input type="checkbox" checked={barrido.sites.includes(x.id)} onChange={() => alternar('sites', x.id)} /> {x.nombre}</label>)}
+                    {SITIOS.map(x => <label key={x.id}><input type="checkbox" checked={barrido.sites.includes(x.id)} onChange={() => alternar('sites', x.id)} /> {x.nombre}</label>)}
                   </div></div>
                 <div className="form-group"><label className="form-label">Categorías</label>
                   <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
