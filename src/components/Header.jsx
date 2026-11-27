@@ -33,9 +33,8 @@ export default function Header({ isDark, onToggleDark, profile, onSignOut, onTog
         <button className="nav-hamburger" onClick={onToggleNav} aria-label="Menú">
           <Menu size={18} />
         </button>
-        <div className="header-logo">K</div>
-        <span className="header-wordmark">Kyrax Technology</span>
-        <div className="header-sep" />
+        {/* Una sola marca: Suki. Kyrax y la versión quedan en el título al pasar el mouse */}
+        <div className="header-logo" title="Suki v0.4.0 · Kyrax Technology">S</div>
         <span className="header-app">Suki</span>
       </div>
       <div className="header-right">
@@ -58,14 +57,12 @@ export default function Header({ isDark, onToggleDark, profile, onSignOut, onTog
         </button>
         {profile && (
           <div className="header-user">
-            <span className="header-user-name">{profile.nombre}</span>
-            <span className="header-user-role">{profile.role}</span>
+            <span className="header-user-name" title={profile.role}>{profile.nombre}</span>
             <button className="btn-sm" style={{ padding: '3px 10px', fontSize: 11 }} onClick={onSignOut} title="Cerrar sesión">
               Salir
             </button>
           </div>
         )}
-        <span className="header-version">v0.4.0</span>
       </div>
     </header>
   )

@@ -4,24 +4,26 @@
 /* ─── Kyrax Design System ─────────────────────────────────────────────────── */
 :root {
   --sidenav-w: 220px;
-  --ink: #0f172a;
-  --ink-soft: #334155;
-  --ink-mute: #64748b;
+  /* Identidad Suki: una sola marca (violeta Kyrax), papel cálido y tinta violácea */
+  --ink: #14121f;
+  --ink-soft: #4a4757;
+  --ink-mute: #7a7686;
   --bg: #ffffff;
-  --bg-soft: #f8fafc;
-  --bg-alt: #f1f5f9;
-  --line: #e2e8f0;
-  --pos: #15803d;
-  --pos-bg: #f0fdf4;
-  --neg: #b91c1c;
-  --neg-bg: #fef2f2;
-  --warn: #b45309;
-  --warn-bg: #fffbeb;
+  --bg-soft: #f6f5f2;
+  --bg-alt: #eeece7;
+  --line: #e7e4de;
+  --pos: #0f7b4f;
+  --pos-bg: #e5f4ec;
+  --neg: #b4232c;
+  --neg-bg: #fbe7e8;
+  --warn: #9a5b00;
+  --warn-bg: #fbf0da;
   --bg-card: #ffffff;
-  --shadow-lg: 0 8px 24px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
-  --brand: #1e40af;
-  --brand-mid: #3b82f6;
-  --brand-light: #dbeafe;
+  --shadow-lg: 0 12px 32px -8px rgba(20,18,31,0.18), 0 2px 8px rgba(20,18,31,0.06);
+  --brand: #4f2bf2;
+  --brand-hover: #3b1dc4;
+  --brand-mid: #6e4bff;
+  --brand-light: #efebff;
   --aereo: #0369a1;
   --aereo-bg: #e0f2fe;
   --aereo-border: #7dd3fc;
@@ -29,14 +31,14 @@
   --maritimo-bg: #ccfbf1;
   --maritimo-border: #5eead4;
 
-  --font-sans: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-sans: 'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --font-mono: 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
   --radius-sm: 7px;
   --radius: 10px;
   --radius-lg: 14px;
-  --shadow-sm: 0 1px 2px rgba(15,23,42,0.05);
-  --shadow: 0 1px 3px rgba(15,23,42,0.06), 0 6px 16px -8px rgba(15,23,42,0.10);
-  --shadow-md: 0 4px 12px -2px rgba(15,23,42,0.08), 0 12px 28px -10px rgba(15,23,42,0.12);
+  --shadow-sm: 0 1px 2px rgba(20,18,31,0.05);
+  --shadow: 0 1px 2px rgba(20,18,31,0.04), 0 4px 12px -6px rgba(20,18,31,0.08);
+  --shadow-md: 0 4px 12px -2px rgba(20,18,31,0.08), 0 12px 28px -10px rgba(20,18,31,0.12);
 
   /* ─── Motion ───────────────────────────────────────────────── */
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
@@ -56,10 +58,10 @@
   --margin-stellar-bg:  #f5f3ff;
 
   /* ─── Accent (Kyrax brand) ────────────────────────────────── */
-  --accent:      #4601FA;
-  --accent-soft: #6e3afc;
-  --accent-bg:   #eef1ff;
-  --accent-ink:  #1f0d6b;
+  --accent:      #4f2bf2;
+  --accent-soft: #6e4bff;
+  --accent-bg:   #efebff;
+  --accent-ink:  #2a1499;
 
   /* ─── Numeric font stack (tabular nums) ───────────────────── */
   --font-num: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -283,10 +285,9 @@ body {
 }
 
 .nav-section-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--ink-mute);
   padding: 4px 12px 8px;
 }
@@ -338,10 +339,11 @@ body {
 }
 
 .page-title {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 28px;
+  font-weight: 600;
   color: var(--ink);
-  letter-spacing: -0.4px;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
 }
 
 .page-subtitle {
@@ -390,14 +392,13 @@ body {
 }
 
 .card-header {
-  padding: 13px 18px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--line);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-mute);
-  background: var(--bg-soft);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -874,10 +875,13 @@ body {
 .btn-sm:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .btn-sm.primary {
   background: var(--brand); color: white; border-color: var(--brand);
-  box-shadow: 0 1px 2px rgba(30,64,175,0.18);
+  box-shadow: 0 1px 2px rgba(79,43,242,0.18);
 }
-.btn-sm.primary:hover { background: #1b3a9c; border-color: #1b3a9c; box-shadow: 0 3px 10px -2px rgba(30,64,175,0.4); }
-.btn-sm.primary:disabled:hover { background: var(--brand); box-shadow: 0 1px 2px rgba(30,64,175,0.18); }
+.btn-sm.primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); box-shadow: 0 3px 10px -2px rgba(79,43,242,0.4); }
+.btn-sm.primary:disabled:hover { background: var(--brand); box-shadow: 0 1px 2px rgba(79,43,242,0.18); }
+/* Fantasma: acciones terciarias y enlaces */
+.btn-sm.fantasma { background: transparent; border-color: transparent; color: var(--brand); }
+.btn-sm.fantasma:hover { background: var(--brand-light); border-color: transparent; }
 .btn-sm.danger { color: var(--neg); border-color: var(--neg); }
 .btn-sm.danger:hover { background: var(--neg-bg); border-color: var(--neg); }
 
@@ -1151,24 +1155,25 @@ body {
 
 /* ─── Dark mode ──────────────────────────────────────────────────────────────── */
 .dark {
-  --ink: #f1f5f9;
-  --ink-soft: #cbd5e1;
-  --ink-mute: #94a3b8;
-  --bg: #0f172a;
-  --bg-soft: #1e293b;
-  --bg-alt: #293548;
-  --line: #334155;
+  --ink: #f3f1ec;
+  --ink-soft: #cfcbd9;
+  --ink-mute: #9a95a8;
+  --bg: #17151f;
+  --bg-soft: #100e16;
+  --bg-alt: #221f2c;
+  --line: #2e2a3a;
   --pos: #4ade80;
   --pos-bg: #052e16;
   --neg: #f87171;
   --neg-bg: #2d0707;
   --warn: #fbbf24;
   --warn-bg: #1c1400;
-  --bg-card: #1e293b;
+  --bg-card: #17151f;
   --shadow-lg: 0 8px 24px rgba(0,0,0,0.5), 0 2px 8px rgba(0,0,0,0.3);
-  --brand: #3b82f6;
-  --brand-mid: #60a5fa;
-  --brand-light: #172554;
+  --brand: #8b73ff;
+  --brand-hover: #a593ff;
+  --brand-mid: #a593ff;
+  --brand-light: #26204a;
   --aereo: #38bdf8;
   --aereo-bg: #082f49;
   --aereo-border: #0284c7;
