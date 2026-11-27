@@ -71,6 +71,9 @@ export function analizarCandidato({
       pasaReglas: resultadoReglas.pasa, conMargen: simulacion.ok, cobertura: puntaje.cobertura,
     }),
     faltan,
-    supuestos: { tc, tipoTc: perfil.tipoTc || null, percentil, unidades },
+    supuestos: {
+      tc, tipoTc: perfil.tipoTc || null, percentil, unidades,
+      venta: { cargos: venta.cargos || null, adsPct: venta.adsPct ?? 0, ivaPct: venta.ivaPct ?? null, iibbPct: venta.iibbPct ?? 0 },
+    },
   }
 }

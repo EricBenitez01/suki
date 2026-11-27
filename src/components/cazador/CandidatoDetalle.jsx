@@ -1,19 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useToast } from '../../contexts/ToastContext.jsx'
 import { fmtARS, fmtUSD, fmt } from '../../lib/calculations.js'
 import {
   cargarCandidato, actualizarCandidato, guardarCotizacion, agregarObservacion, decidir, apiCazador,
   cargarPerfil, cargarReglas, cargarNcm, guardarSimulacion, borrarCandidato, pasarAImportacion, avanzarEtapa,
 } from '../../lib/cazador/db.js'
-import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
-import { supuestosEfectivos, ETAPAS, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
-import { RECOMENDACIONES } from '../../lib/cazador/puntaje.js'
+import { analizarDesdeFilas, reglasDeFilas } from '../../lib/cazador/entrada.js'
+import { supuestosEfectivos, ETAPAS, CARRILES, carrilDe, avanzarA, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
+import { veredictoDe } from '../../lib/cazador/veredicto.js'
 import { SITIOS } from '../../lib/cazador/barridos.js'
-import { BadgeRecomendacion } from './comunes.jsx'
+import { Veredicto, EstadoDecision, Senal, senalDe, haceCuanto, Kpi } from './comunes.jsx'
+import { useAutoguardado, EstadoGuardado } from './autoguardado.jsx'
 import { leerArchivoBase64 } from './NuevoCandidatoModal.jsx'
 
-const pct = v => (v == null || Number.isNaN(v) ? '—' : `${fmt(v, 1)}%`)
+const pct = v => (v == null || Number.isNaN(v) ? '—' : `${fmt(v, 1)} %`)
+const compacto = n => (Math.abs(n) >= 1e6 ? `$ ${fmt(n / 1e6, 1)} M` : fmtARS(n))
 const INTERVENCIONES = ['ENACOM', 'SEGURIDAD_ELECTRICA', 'INAL', 'ANMAT', 'JUGUETES']
+const NOMBRE_INTERVENCION = { ENACOM: 'ENACOM', SEGURIDAD_ELECTRICA: 'Seguridad eléctrica', INAL: 'INAL', ANMAT: 'ANMAT', JUGUETES: 'Juguetes' }
 const RIESGOS = { fragil: 'Frágil', garantia: 'Garantía', devoluciones_familia: 'Devoluciones en la familia', estacional: 'Estacional', ficha_dudosa: 'Ficha dudosa' }
 const triestado = v => (v === true ? 'si' : v === false ? 'no' : '')
 const deTriestado = v => (v === 'si' ? true : v === 'no' ? false : null)
@@ -29,28 +32,23 @@ function Seccion({ titulo, children, extra }) {
   )
 }
 
-function Kpi({ label, value, fuente }) {
-  return (
-    <div className="cz-kpi">
-      <div className="cz-kpi-label">{label}</div>
-      <div className="cz-kpi-value">{value}</div>
-      {fuente && <div className="cz-fuente">{fuente}</div>}
-    </div>
-  )
-}
-
 // ── Ficha ───────────────────────────────────────────────────────────────────
+const filaFicha = f => ({
+  peso_kg: f.peso_kg === '' ? null : f.peso_kg, marca: f.marca || null, marca_registrada: f.marca_registrada,
+  // revisado: los riesgos sin marcar pasan a ser "ninguno" en vez de "sin dato"
+  bateria_litio: f.bateria_litio, intervenciones: f.intervenciones, ncm: f.ncm || null, rol_cuenta: f.rol_cuenta || null, riesgos: { ...(f.riesgos || {}), revisado: true },
+})
+
 export function Ficha({ candidato, ncmFila, onGuardar }) {
+  const showToast = useToast()
   const [f, setF] = useState(candidato)
-  useEffect(() => setF(candidato), [candidato])
-  const set = (k, v) => setF(x => ({ ...x, [k]: v }))
+  const auto = useAutoguardado(x => onGuardar(filaFicha(x)), { onError: err => showToast(err.message, 'error') })
+  // Lo que llega de la base pisa lo local solo si no hay cambios a medio guardar
+  useEffect(() => { if (!auto.ocupado) setF(candidato) }, [candidato])
+  const set = (k, v) => { const n = { ...f, [k]: v }; setF(n); auto.programar(n) }
   const interv = f.intervenciones || []
   return (
-    <Seccion titulo="Ficha" extra={<button className="btn-sm primary" onClick={() => onGuardar({
-      peso_kg: f.peso_kg === '' ? null : f.peso_kg, marca: f.marca || null, marca_registrada: f.marca_registrada,
-      // revisado: los riesgos sin marcar pasan a ser "ninguno" en vez de "sin dato"
-      bateria_litio: f.bateria_litio, intervenciones: f.intervenciones, ncm: f.ncm || null, rol_cuenta: f.rol_cuenta || null, riesgos: { ...(f.riesgos || {}), revisado: true },
-    })}>Guardar ficha</button>}>
+    <Seccion titulo="Ficha" extra={<EstadoGuardado estado={auto.estado} />}>
       <div className="form-row">
         <div className="form-group"><label className="form-label">Peso por unidad (kg)</label>
           <input className="form-input mono" type="number" step="0.01" value={f.peso_kg ?? ''} onChange={e => set('peso_kg', e.target.value)} /></div>
@@ -66,7 +64,7 @@ export function Ficha({ candidato, ncmFila, onGuardar }) {
             <option value="">Sin dato</option><option value="no">No</option><option value="si">Sí</option></select></div>
         <div className="form-group"><label className="form-label">NCM</label>
           <input className="form-input mono" value={f.ncm ?? ''} onChange={e => set('ncm', e.target.value)} placeholder="8528.52.00" />
-          <div className="form-hint">{ncmFila ? `DI ${ncmFila.di_pct ?? '—'}% · ${ncmFila.fuente || 'sin fuente'}${ncmFila.actualizado_at ? ` · ${ncmFila.actualizado_at}` : ''}` : 'No está en la tabla NCM: cargalo en Perfil y reglas'}</div></div>
+          <div className="form-hint">{ncmFila ? `DI ${ncmFila.di_pct ?? '—'}% · ${ncmFila.fuente || 'sin fuente'}${ncmFila.actualizado_at ? ` · ${ncmFila.actualizado_at}` : ''}` : 'No está en tu tabla de NCM: cargalo en Criterios'}</div></div>
         <div className="form-group"><label className="form-label">Rol en la cuenta</label>
           <select className="form-input" value={f.rol_cuenta ?? ''} onChange={e => set('rol_cuenta', e.target.value)}>
             <option value="">Sin definir</option><option value="volumen">Volumen</option><option value="ticket">Ticket</option></select></div>
@@ -74,7 +72,7 @@ export function Ficha({ candidato, ncmFila, onGuardar }) {
       <div className="form-group"><label className="form-label">Intervenciones</label>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
           {INTERVENCIONES.map(i => (
-            <label key={i}><input type="checkbox" checked={interv.includes(i)} onChange={e => set('intervenciones', e.target.checked ? [...interv, i] : interv.filter(x => x !== i))} /> {i.replace('_', ' ')}</label>
+            <label key={i}><input type="checkbox" checked={interv.includes(i)} onChange={e => set('intervenciones', e.target.checked ? [...interv, i] : interv.filter(x => x !== i))} /> {NOMBRE_INTERVENCION[i]}</label>
           ))}
         </div></div>
       <div className="form-group"><label className="form-label">Riesgos</label>
@@ -95,21 +93,22 @@ export function Cotizacion({ candidato, cotizacion, onGuardada }) {
   const [texto, setTexto] = useState('')
   const [archivo, setArchivo] = useState(null)
   const [leyendo, setLeyendo] = useState(false)
-  useEffect(() => setC(cotizacion || vacia), [cotizacion?.id])
-  const set = (k, v) => setC(x => ({ ...x, [k]: v }))
+  // La primera vez crea la cotización; después la actualiza. El id va en una ref para que un segundo
+  // guardado que llega antes de que la pantalla se actualice no cree otra cotización.
+  const idGuardado = useRef(cotizacion?.id ?? null)
+  const auto = useAutoguardado(async x => {
+    const escalones = x.escalones.filter(e => e.fobUsd > 0 && e.desde > 0)
+    const fila = { ...x, id: x.id ?? idGuardado.current ?? undefined, escalones, moq: escalones.length ? Math.min(...escalones.map(e => e.desde)) : null }
+    const guardada = await guardarCotizacion(fila)
+    idGuardado.current = guardada.id
+    await avanzarEtapa(candidato, 'origen')
+    await onGuardada(guardada)
+  }, { onError: err => showToast(err.message, 'error') })
+  useEffect(() => { if (!auto.ocupado) { setC(cotizacion || vacia); if (cotizacion?.id) idGuardado.current = cotizacion.id } }, [cotizacion?.id])
+  const set = (k, v) => { const n = { ...c, [k]: v }; setC(n); auto.programar(n) }
   const setEsc = (i, k, v) => set('escalones', c.escalones.map((e, j) => (j === i ? { ...e, [k]: v === '' ? null : Number(v) } : e)))
   const medidas = k => (c[k] || ['', '', '']).join(' x ')
   const parseMedidas = v => { const m = v.split(/[x×*, ]+/).map(Number).filter(n => n > 0); return m.length === 3 ? m : null }
-
-  const guardar = async () => {
-    try {
-      const fila = { ...c, escalones: c.escalones.filter(e => e.fobUsd > 0 && e.desde > 0), moq: c.moq || Math.min(...c.escalones.map(e => e.desde).filter(Boolean)) || null }
-      const guardada = await guardarCotizacion(fila)
-      await avanzarEtapa(candidato, 'origen')
-      onGuardada(guardada)
-      showToast('Cotización guardada', 'success')
-    } catch (err) { showToast(err.message, 'error') }
-  }
   const extraer = async () => {
     setLeyendo(true)
     try {
@@ -122,7 +121,7 @@ export function Cotizacion({ candidato, cotizacion, onGuardada }) {
   }
 
   return (
-    <Seccion titulo="Origen y FOB" extra={<button className="btn-sm primary" onClick={guardar}>Guardar cotización</button>}>
+    <Seccion titulo="Cotización del proveedor" extra={<EstadoGuardado estado={auto.estado} />}>
       {cotizacion?.fuente_dato === 'extraido_ia' && !c.verificado && <div className="cz-aviso" style={{ marginBottom: 10 }}>Datos extraídos con IA: revisalos y marcá la cotización como verificada.</div>}
       {(c.advertencias || []).length > 0 && <ul className="cz-list" style={{ marginBottom: 10 }}>{c.advertencias.map((a, i) => <li key={i}>{a}</li>)}</ul>}
       <div className="form-row">
@@ -139,12 +138,12 @@ export function Cotizacion({ candidato, cotizacion, onGuardada }) {
               <td><input className="form-input mono" type="number" value={e.desde ?? ''} onChange={ev => setEsc(i, 'desde', ev.target.value)} /></td>
               <td><input className="form-input mono" type="number" value={e.hasta ?? ''} onChange={ev => setEsc(i, 'hasta', ev.target.value)} placeholder="∞" /></td>
               <td><input className="form-input mono" type="number" step="0.01" value={e.fobUsd ?? ''} onChange={ev => setEsc(i, 'fobUsd', ev.target.value)} /></td>
-              <td><button className="btn-sm" onClick={() => set('escalones', c.escalones.filter((_, j) => j !== i))}>×</button></td>
+              <td><button className="btn-sm" onClick={() => set('escalones', c.escalones.filter((_, j) => j !== i))} aria-label="Quitar escalón">×</button></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button className="btn-sm" onClick={() => set('escalones', [...c.escalones, { desde: null, hasta: null, fobUsd: null }])}>+ Escalón</button>
+      <button className="btn-sm" onClick={() => setC({ ...c, escalones: [...c.escalones, { desde: null, hasta: null, fobUsd: null }] })}>+ Escalón</button>
       <div className="form-row" style={{ marginTop: 12 }}>
         <div className="form-group"><label className="form-label">Peso unidad (kg)</label><input className="form-input mono" type="number" step="0.01" value={c.peso_unit_kg ?? ''} onChange={e => set('peso_unit_kg', e.target.value || null)} /></div>
         <div className="form-group"><label className="form-label">Medidas unidad (cm)</label><input className="form-input mono" defaultValue={medidas('medidas_unit_cm')} onBlur={e => set('medidas_unit_cm', parseMedidas(e.target.value))} placeholder="40 x 28 x 4" /></div>
@@ -161,7 +160,7 @@ export function Cotizacion({ candidato, cotizacion, onGuardada }) {
         <textarea className="form-input cz-textarea" style={{ marginTop: 8 }} value={texto} onChange={e => setTexto(e.target.value)} placeholder="Pegá el texto de la ficha o del chat con el proveedor" />
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
           <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={e => setArchivo(e.target.files?.[0] || null)} />
-          <button className="btn-sm primary" disabled={leyendo || (!texto.trim() && !archivo)} onClick={extraer}>{leyendo ? 'Leyendo…' : 'Extraer'}</button>
+          <button className="btn-sm" disabled={leyendo || (!texto.trim() && !archivo)} onClick={extraer}>{leyendo ? 'Leyendo…' : 'Extraer'}</button>
         </div>
       </details>
     </Seccion>
@@ -279,8 +278,8 @@ export function Mercado({ candidato, observaciones, onCambio }) {
 export function Analisis({ analisis, tcInfo, unidades, setUnidades, onGuardar }) {
   const { costeo, simulacion: s, ventasMes: v, precioVenta, reglas, puntaje, faltan } = analisis
   return (
-    // Sin tipo de cambio el análisis está incompleto: no se deja guardar hasta que llegue
-    <Seccion titulo="Cotizado y simulado" extra={<button className="btn-sm primary" onClick={onGuardar} disabled={!tcInfo?.valor} title={tcInfo?.valor ? undefined : 'Esperando el tipo de cambio'}>{tcInfo?.valor ? 'Guardar simulación' : 'Esperando el dólar…'}</button>}>
+    // La foto queda versionada en el historial. Sin tipo de cambio el análisis está incompleto: no se guarda.
+    <Seccion titulo="Cálculo completo" extra={<button className="btn-sm" onClick={onGuardar} disabled={!tcInfo?.valor} title={tcInfo?.valor ? 'Guarda esta versión del análisis en el historial' : 'Esperando el tipo de cambio'}>{tcInfo?.valor ? 'Guardar foto del análisis' : 'Esperando el dólar…'}</button>}>
       <div className="form-row" style={{ alignItems: 'end' }}>
         <div className="form-group"><label className="form-label">Unidades del lote</label>
           <input className="form-input mono" type="number" value={unidades ?? ''} onChange={e => setUnidades(e.target.value ? Number(e.target.value) : null)} placeholder="MOQ" /></div>
@@ -375,12 +374,12 @@ export function InvestigacionWeb({ inv }) {
 export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
   const r = evaluacion?.resultado
   return (
-    <Seccion titulo="Evaluación con IA" extra={<button className="btn-sm primary" disabled={evaluando} onClick={onEvaluar}>{evaluando ? 'Evaluando…' : r ? 'Volver a evaluar' : 'Evaluar con IA'}</button>}>
+    <Seccion titulo="Evaluación con IA" extra={<button className="btn-sm" disabled={evaluando} onClick={onEvaluar}>{evaluando ? 'Evaluando…' : r ? 'Volver a evaluar' : 'Evaluar con IA'}</button>}>
       {!r && <div className="cz-fuente">La IA lee el análisis, tu perfil, tus reglas y tus decisiones parecidas. Recomienda; la decisión es tuya.</div>}
       {r && (
         <>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
-            <strong style={{ fontSize: 20 }}>{r.puntaje}</strong><BadgeRecomendacion valor={r.recomendacion} />
+            <strong style={{ fontSize: 20 }}>{r.puntaje}</strong><Veredicto valor={r.recomendacion} />
             <span className="cz-fuente">{evaluacion.modelo} · {new Date(evaluacion.created_at || Date.now()).toLocaleString('es-AR')}{evaluacion.costo_usd != null ? ` · US$${Number(evaluacion.costo_usd).toFixed(3)}` : ''}</span>
           </div>
           <p style={{ margin: '0 0 10px', fontSize: 14 }}>{r.resumen}</p>
@@ -403,15 +402,17 @@ export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
 }
 
 // ── Decisión ────────────────────────────────────────────────────────────────
-export function Decision({ candidato, decisiones, recomendacionIa, onDecidir, onImportar }) {
+// Se abre desde el veredicto con "Decidir". La foto del análisis queda guardada con la decisión.
+export function Decision({ candidato, recomendacionIa, onDecidir, onImportar, onCancelar }) {
   const [d, setD] = useState(null)
   const [motivo, setMotivo] = useState('otro')
   const [texto, setTexto] = useState('')
   const [cantidad, setCantidad] = useState('')
   return (
-    <Seccion titulo="Decisión">
-      <div className="cz-decision">
-        {DECISIONES.map(x => <button key={x.id} className={`btn-sm ${x.id === 'descartar' ? 'danger' : ''} ${d === x.id ? 'sel' : ''}`} onClick={() => setD(x.id)}>{x.recomendacion}. {x.nombre}</button>)}
+    <div className="cz-decidir">
+      <div className="cz-decision" role="group" aria-label="Decisión">
+        {DECISIONES.map(x => <button key={x.id} className={`btn-sm ${d === x.id ? 'sel' : ''}`} aria-pressed={d === x.id} onClick={() => setD(x.id)}>{x.nombre}</button>)}
+        {onCancelar && <button className="btn-sm fantasma" onClick={onCancelar}>Cancelar</button>}
       </div>
       {d && (
         <div className="form-row" style={{ marginTop: 12, alignItems: 'end' }}>
@@ -428,15 +429,138 @@ export function Decision({ candidato, decisiones, recomendacionIa, onDecidir, on
           <span className="cz-fuente" style={{ marginLeft: 8 }}>Crea la importación y el producto en el catálogo con este costeo</span>
         </div>
       )}
-      {candidato.importacion_id && <div className="cz-fuente" style={{ marginTop: 12 }}>Importación #{candidato.importacion_id} · producto #{candidato.producto_id} en el catálogo</div>}
-      {decisiones.length > 0 && (
-        <ul className="cz-list" style={{ marginTop: 12 }}>
-          {decisiones.map(x => <li key={x.id}>{new Date(x.created_at).toLocaleDateString('es-AR')}: <strong>{DECISIONES.find(y => y.id === x.decision)?.nombre}</strong> · {MOTIVOS[x.motivo_codigo]}{x.motivo_texto ? ` — ${x.motivo_texto}` : ''}{x.origen === 'planilla' ? ' (planilla)' : ''}</li>)}
-        </ul>
-      )}
+    </div>
+  )
+}
+
+export function Historial({ candidato, decisiones, onBorrar }) {
+  return (
+    <Seccion titulo="Historial">
+      {candidato.importacion_id && <p className="cz-texto">Importación #{candidato.importacion_id} · producto #{candidato.producto_id} en el catálogo</p>}
+      {decisiones.length > 0
+        ? <ul className="cz-list">
+            {decisiones.map(x => <li key={x.id}>{new Date(x.created_at).toLocaleDateString('es-AR')}: <strong>{DECISIONES.find(y => y.id === x.decision)?.nombre}</strong> · {MOTIVOS[x.motivo_codigo]}{x.motivo_texto ? ` — ${x.motivo_texto}` : ''}{x.origen === 'planilla' ? ' (planilla)' : ''}</li>)}
+          </ul>
+        : <p className="cz-fuente">Todavía no hay decisiones sobre este producto.</p>}
+      {onBorrar && <div style={{ marginTop: 18 }}><button className="btn-sm danger" onClick={onBorrar}>Borrar candidato</button></div>}
     </Seccion>
   )
 }
+
+// ── Resumen ─────────────────────────────────────────────────────────────────
+// Lo que falta para decidir con confianza, a partir de lo cargado: [cumplido, texto]
+export function queFalta({ candidato, cotizacion, observaciones, ncmFila, supuestos }) {
+  const comparables = observaciones.filter(o => o.tipo === 'comparable').length
+  const demanda = observaciones.some(o => ['mensual', 'delta', 'acumulado'].includes(o.tipo))
+  return [
+    !cotizacion ? [false, 'Falta la cotización del proveedor']
+      : cotizacion.verificado ? [true, `Cotización verificada${cotizacion.proveedor ? ` · ${cotizacion.proveedor}` : ''}`]
+        : [false, 'La cotización todavía no está verificada'],
+    comparables ? [true, `${comparables} ${comparables === 1 ? 'comparable' : 'comparables'} en ML Argentina`] : [false, 'Sin comparables de ML Argentina'],
+    demanda ? [true, 'Dato de demanda del mercado'] : [false, 'Sin dato de demanda del mercado'],
+    ncmFila ? [true, `NCM ${ncmFila.ncm} con derecho de importación`] : [false, candidato.ncm ? `El NCM ${candidato.ncm} no está en tu tabla` : 'Falta el NCM'],
+    ...(candidato.intervenciones || []).map(i => [false, `Requiere ${NOMBRE_INTERVENCION[i] || i}: sumá el costo de la homologación`]),
+    ...(supuestos?.capitalDisponibleARS ? [] : [[false, 'Cargá tu capital disponible en Criterios']]),
+  ]
+}
+
+function Resumen({ analisis, faltan, evaluacion, onVerIA }) {
+  const s = analisis.simulacion
+  const r = analisis.reglas
+  const incumplidas = [...r.excluidoPor, ...r.marcas]
+  return (
+    <div className="cz-resumen">
+      <Seccion titulo="Qué falta para decidir con confianza">
+        <ul className="cz-checklist">{faltan.map(([ok, t]) => <li key={t} className={ok ? 'ok' : 'pendiente'}><span aria-hidden="true">{ok ? '✓' : '!'}</span>{t}</li>)}</ul>
+      </Seccion>
+      {s.ok && (
+        <Seccion titulo="Si cambia el dólar">
+          <table className="cz-table compacta"><tbody>{s.sensibilidadTC.map(x => (
+            <tr key={x.deltaPct}>
+              <td>{x.deltaPct === 0 ? 'Hoy' : `${x.deltaPct > 0 ? '+' : '−'}${Math.abs(x.deltaPct)} %`}</td>
+              <td className="cz-num">{fmtARS(x.tc)}</td>
+              <td className={`cz-num cz-estado-margen ${x.estado.toLowerCase()}`}>{pct(x.margenSPrecio)}</td>
+            </tr>
+          ))}</tbody></table>
+          {s.tcEquilibrio && <div className="cz-fuente" style={{ marginTop: 8 }}>El margen llega a cero con el dólar a {fmtARS(s.tcEquilibrio)}</div>}
+        </Seccion>
+      )}
+      <Seccion titulo={incumplidas.length ? `${incumplidas.length} ${incumplidas.length === 1 ? 'regla no se cumple' : 'reglas no se cumplen'}` : 'Cumple tus reglas'}>
+        <ul className="cz-checklist">
+          {incumplidas.map(x => <li key={x.clave} className={x.modo === 'excluir' ? 'no' : 'pendiente'}><span aria-hidden="true">{x.modo === 'excluir' ? '✕' : '!'}</span>{x.mensaje}</li>)}
+          {!incumplidas.length && <li className="ok"><span aria-hidden="true">✓</span>{r.cumple.length} reglas cumplidas</li>}
+          {r.sinDato.length > 0 && <li className="sindato"><span aria-hidden="true">·</span>{r.sinDato.length} sin dato todavía</li>}
+        </ul>
+      </Seccion>
+      {evaluacion?.resultado && (
+        <Seccion titulo="Lo que dice la IA" extra={<button className="btn-sm fantasma" onClick={onVerIA}>Ver completa</button>}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}><Veredicto valor={evaluacion.resultado.recomendacion} /><span className="cz-fuente">puntaje {evaluacion.resultado.puntaje}</span></div>
+          <p className="cz-texto">{evaluacion.resultado.resumen}</p>
+        </Seccion>
+      )}
+    </div>
+  )
+}
+
+// ── Etapas, veredicto e indicadores ─────────────────────────────────────────
+function Etapas({ etapa }) {
+  const actual = CARRILES.findIndex(k => k.id === carrilDe(etapa).id)
+  return (
+    <ol className="cz-etapas" aria-label="Etapa del candidato">
+      {CARRILES.map((k, i) => <li key={k.id} className={i < actual ? 'hecha' : i === actual ? 'actual' : ''} aria-current={i === actual ? 'step' : undefined}>{i < actual ? '✓ ' : ''}{k.nombre}</li>)}
+    </ol>
+  )
+}
+
+function PanelVeredicto({ v, estado, ultimaDecision, decidiendo, children, onDecidir, onEvaluar, evaluando, onVerCalculo }) {
+  return (
+    <section className={`cz-veredicto-panel r${v.rec || 0}`} aria-label="Veredicto">
+      <div className="cz-veredicto-cab">
+        <Veredicto valor={v.rec} />
+        <span className="cz-fuente">Recomendación del motor{v.puntaje != null ? ` · puntaje ${v.puntaje}/100 con el ${v.cobertura} % de los datos` : ''}</span>
+        {estado !== 'activo' && <span className="cz-decidido">Decidiste <EstadoDecision estado={estado} />{ultimaDecision ? ` el ${new Date(ultimaDecision.created_at).toLocaleDateString('es-AR')}` : ''}</span>}
+      </div>
+      <h2 className="cz-veredicto-titulo">{v.titulo}</h2>
+      {v.texto && <p className="cz-texto">{v.texto}</p>}
+      {v.cambiaria.length > 0 && (
+        <div className="cz-cambiaria">
+          <div className="cz-kpi-label">Qué lo cambiaría</div>
+          <ul>{v.cambiaria.map(x => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
+      {decidiendo ? children : (
+        <div className="cz-acciones">
+          <button className="btn-sm primary" onClick={onDecidir}>Decidir</button>
+          <button className="btn-sm" disabled={evaluando} onClick={onEvaluar}>{evaluando ? 'Evaluando…' : 'Evaluar con IA'}</button>
+          <button className="btn-sm fantasma" onClick={onVerCalculo}>Ver el cálculo completo</button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Indicadores({ analisis }) {
+  const s = analisis.simulacion
+  const v = analisis.ventasMes
+  const pv = analisis.precioVenta
+  const envio = s.ok ? (s.modo === 'courier' ? 'courier' : 'marítimo') : null
+  return (
+    <div className="cz-indicadores">
+      <Kpi label="Precio de venta" value={pv.valor ? fmtARS(pv.valor) : '—'} fuente={pv.fuente || 'Sin comparables'} />
+      <Kpi label="Margen sobre precio" value={s.ok ? pct(s.margen.margenSPrecio) : '—'} fuente={s.ok ? `sin IVA, por ${envio}` : 'Falta costear'} destacado />
+      <Kpi label="Ventas por mes" value={v.base == null ? '—' : `${v.pesimista}–${v.optimista}`} fuente={v.base == null ? 'Sin dato de demanda' : `unidades · base ${v.base}`} />
+      <Kpi label="Capital de la prueba" value={s.ok ? compacto(s.capitalInmovilizadoARS) : '—'} fuente={s.ok ? `${s.unidades} u por ${envio}` : null} />
+      <Kpi label="Equilibrio" value={s.ok && s.puntoEquilibrioNetoU != null ? `${s.puntoEquilibrioNetoU} u` : '—'} fuente={s.ok ? 'con créditos fiscales' : null} />
+    </div>
+  )
+}
+
+const PESTAÑAS = [['resumen', 'Resumen'], ['mercado', 'Mercado'], ['cotizacion', 'Cotización'], ['ficha', 'Ficha'], ['calculo', 'Cálculo'], ['ia', 'Evaluación IA'], ['historial', 'Historial']]
+
+// Lo que el tablero muestra del candidato; si cambia, se guarda solo
+const resumenDe = (puntaje, recomendacion, a) => JSON.stringify([
+  puntaje ?? null, recomendacion ?? null, Math.round((a?.simulacion?.margen?.margenSPrecio ?? NaN) * 10), (a?.faltan || []).join('|'),
+])
 
 // ── Contenedor ──────────────────────────────────────────────────────────────
 export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
@@ -445,6 +569,8 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
   const [ctx, setCtx] = useState({ perfil: null, reglas: [], ncm: [] })
   const [unidades, setUnidades] = useState(null)
   const [evaluando, setEvaluando] = useState(false)
+  const [tab, setTab] = useState('resumen')
+  const [decidiendo, setDecidiendo] = useState(false)
 
   const recargar = () => cargarCandidato(id).then(setData).catch(err => showToast(err.message, 'error'))
   useEffect(() => { recargar() }, [id])
@@ -470,8 +596,31 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
     perfil: ctx.perfil, ncm: ncmFila, reglas: ctx.reglas, unidades: unidades ?? undefined, tc: tcInfo.valor,
   }), [data, ctx, ncmFila, unidades, tcInfo.valor])
 
+  // El resumen del candidato (puntaje, veredicto, margen, lo que falta y la etapa) se actualiza solo.
+  // Sin tipo de cambio el análisis está incompleto: no se guarda.
+  const resumenActual = analisis && tcInfo.valor ? resumenDe(analisis.puntaje.total, analisis.recomendacion, analisis) : null
+  useEffect(() => {
+    if (!resumenActual || !data) return
+    const c = data.candidato
+    const etapa = avanzarA(c.etapa, analisis.simulacion.ok ? 'simulado' : analisis.costeo.ok ? 'cotizado' : 'detectado')
+    if (!etapa && resumenDe(c.score_total, c.recomendacion, c.analisis) === resumenActual) return
+    const t = setTimeout(async () => {
+      try {
+        await actualizarCandidato(c.id, { analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion, ...(etapa && { etapa }) })
+        await recargar(); onCambio()
+      } catch (err) { showToast(err.message, 'error') }
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [resumenActual, data?.candidato?.id])
+
   if (!data) return <div className="cz-detalle"><div className="cz-detalle-body">Cargando…</div></div>
   const { candidato, cotizaciones, observaciones, evaluaciones, decisiones } = data
+  const reglasPerfil = reglasDeFilas(ctx.reglas)
+  const minimo = clave => reglasPerfil.find(r => r.clave === clave)?.valor
+  const v = {
+    ...veredictoDe(analisis, { minSPrecio: minimo('margen_min_s_precio') ?? 20, minSCosto: minimo('margen_min_s_costo') ?? 50 }),
+    puntaje: analisis.puntaje.total, cobertura: analisis.puntaje.cobertura,
+  }
 
   const guardarCandidato = async cambios => {
     try { await actualizarCandidato(candidato.id, cambios); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }
@@ -481,39 +630,65 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
     try {
       const r = await apiCazador('evaluar', { candidato_id: candidato.id, tc: tcInfo.valor, unidades: unidades ?? undefined })
       showToast(r.evaluacion._cache ? 'Evaluación sin cambios (de la caché)' : `Evaluado (US$${r.evaluacion._costoUsd?.toFixed(3)})`, 'success')
-      await recargar(); onCambio()
+      await recargar(); onCambio(); setTab('ia')
     } catch (err) { showToast(err.message, 'error') } finally { setEvaluando(false) }
+  }
+  const guardarFoto = async () => {
+    try { await guardarSimulacion({ candidato, cotizacionId: cotizaciones[0]?.id, analisis, unidades: analisis.supuestos.unidades }); showToast('Foto del análisis guardada', 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }
+  }
+  const confirmarDecision = async args => {
+    try {
+      // La foto del análisis queda junto a la decisión, para aprender después
+      if (tcInfo.valor && analisis.costeo.ok) await guardarSimulacion({ candidato, cotizacionId: cotizaciones[0]?.id, analisis, unidades: analisis.supuestos.unidades })
+      await decidir({ candidato: { ...candidato, analisis, score_total: analisis.puntaje.total }, ...args })
+      showToast(`Decidiste: ${DECISIONES.find(x => x.id === args.decision).nombre}`, 'success')
+      setDecidiendo(false); await recargar(); onCambio()
+    } catch (err) { showToast(err.message, 'error') }
+  }
+  const importar = async () => {
+    try { const r = await pasarAImportacion({ candidato, cotizacion: cotizaciones[0], analisis }); showToast(`Importación #${r.importacionId} creada`, 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }
+  }
+  const borrar = async () => {
+    if (!window.confirm('¿Borrar este candidato y todo su historial? No se puede deshacer.')) return
+    try { await borrarCandidato(candidato.id); onCambio(); onClose() } catch (err) { showToast(err.message, 'error') }
   }
 
   return (
     <div className="cz-detalle" role="dialog" aria-label={candidato.titulo}>
       <div className="cz-detalle-head">
-        <div style={{ flex: 1 }}>
-          <input className="form-input" style={{ fontSize: 17, fontWeight: 700 }} defaultValue={candidato.titulo} onBlur={e => e.target.value !== candidato.titulo && guardarCandidato({ titulo: e.target.value })} />
-          <div className="cz-card-meta" style={{ marginTop: 6 }}>
-            <select className="form-input" style={{ width: 'auto', padding: '2px 6px' }} value={candidato.etapa} onChange={e => guardarCandidato({ etapa: e.target.value })}>
-              {ETAPAS.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-            </select>
-            <span className="cz-badge">{candidato.estado.replace('_', ' ')}</span>
-            <BadgeRecomendacion valor={candidato.recomendacion} />
+        <div className="cz-detalle-titulo">
+          <div className="cz-meta">
+            <Senal>{senalDe({ ...candidato, radar: candidato.analisis?.radar?.por_que })}</Senal>
+            <span>ingresó {haceCuanto(candidato.created_at)}</span>
             {candidato.url_origen && <a href={candidato.url_origen} target="_blank" rel="noreferrer noopener">Ver origen ↗</a>}
           </div>
+          <input className="cz-titulo-input" aria-label="Nombre del producto" defaultValue={candidato.titulo} onBlur={e => e.target.value !== candidato.titulo && guardarCandidato({ titulo: e.target.value })} />
         </div>
-        <button className="btn-sm danger" onClick={async () => { if (window.confirm('¿Borrar este candidato y todo su historial?')) { await borrarCandidato(candidato.id); onCambio(); onClose() } }}>Borrar</button>
-        <button className="modal-close" onClick={onClose} aria-label="Cerrar">×</button>
+        <select className="form-input cz-etapa-select" aria-label="Etapa" value={candidato.etapa} onChange={e => guardarCandidato({ etapa: e.target.value })}>
+          {ETAPAS.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+        </select>
+        <button className="btn-sm" onClick={onClose} aria-label="Cerrar">Cerrar</button>
       </div>
       <div className="cz-detalle-body">
-        <Ficha candidato={candidato} ncmFila={ncmFila} onGuardar={guardarCandidato} />
-        <Cotizacion candidato={candidato} cotizacion={cotizaciones[0]} onGuardada={async () => { await recargar(); onCambio() }} />
-        <Mercado candidato={candidato} observaciones={observaciones} onCambio={async () => { await recargar(); onCambio() }} />
-        <Analisis analisis={analisis} tcInfo={tcInfo} unidades={unidades} setUnidades={setUnidades}
-          onGuardar={async () => {
-            try { await guardarSimulacion({ candidato, cotizacionId: cotizaciones[0]?.id, analisis, unidades: analisis.supuestos.unidades }); showToast('Simulación guardada', 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') }
-          }} />
-        <EvaluacionIA evaluacion={evaluaciones[0]} onEvaluar={evaluar} evaluando={evaluando} />
-        <Decision candidato={candidato} decisiones={decisiones} recomendacionIa={evaluaciones[0]?.recomendacion}
-          onImportar={async () => { try { const r = await pasarAImportacion({ candidato, cotizacion: cotizaciones[0], analisis }); showToast(`Importación #${r.importacionId} creada`, 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') } }}
-          onDecidir={async args => { try { await decidir({ candidato, ...args }); showToast(`Decisión: ${RECOMENDACIONES[DECISIONES.find(x => x.id === args.decision).recomendacion]}`, 'success'); await recargar(); onCambio() } catch (err) { showToast(err.message, 'error') } }} />
+        <Etapas etapa={candidato.etapa} />
+        <PanelVeredicto v={v} estado={candidato.estado} ultimaDecision={decisiones[0]} decidiendo={decidiendo}
+          onDecidir={() => setDecidiendo(true)} onEvaluar={evaluar} evaluando={evaluando} onVerCalculo={() => setTab('calculo')}>
+          <Decision candidato={candidato} recomendacionIa={evaluaciones[0]?.recomendacion} onDecidir={confirmarDecision}
+            onImportar={importar} onCancelar={() => setDecidiendo(false)} />
+        </PanelVeredicto>
+        <Indicadores analisis={analisis} />
+        <div className="cz-pestanas" role="tablist" aria-label="Datos del candidato">
+          {PESTAÑAS.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className={`cz-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{n}</button>)}
+        </div>
+        {tab === 'resumen' && <Resumen analisis={analisis} evaluacion={evaluaciones[0]} onVerIA={() => setTab('ia')}
+          faltan={queFalta({ candidato, cotizacion: cotizaciones[0], observaciones, ncmFila, supuestos: s })} />}
+        {tab === 'mercado' && <Mercado candidato={candidato} observaciones={observaciones} onCambio={async () => { await recargar(); onCambio() }} />}
+        {tab === 'cotizacion' && <Cotizacion candidato={candidato} cotizacion={cotizaciones[0]} onGuardada={async () => { await recargar(); onCambio() }} />}
+        {tab === 'ficha' && <Ficha candidato={candidato} ncmFila={ncmFila} onGuardar={guardarCandidato} />}
+        {tab === 'calculo' && <Analisis analisis={analisis} tcInfo={tcInfo} unidades={unidades} setUnidades={setUnidades} onGuardar={guardarFoto} />}
+        {tab === 'ia' && <EvaluacionIA evaluacion={evaluaciones[0]} onEvaluar={evaluar} evaluando={evaluando} />}
+        {tab === 'historial' && <Historial candidato={candidato} decisiones={decisiones} onBorrar={borrar} />}
+        <p className="cz-fuente">Todo lo que cargás se guarda solo.</p>
       </div>
     </div>
   )

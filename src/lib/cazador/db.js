@@ -39,7 +39,9 @@ export async function apiCazador(accion, body, method = 'POST') {
 }
 
 // ── candidatos ──────────────────────────────────────────────────────────────
-const CAMPOS_LISTA = 'id, titulo, etapa, estado, score_total, recomendacion, site_origen, imagenes, categoria_mla, rol_cuenta, origen_ingreso, updated_at'
+// Para las tarjetas del tablero: el margen, lo que falta y el motivo del radar salen del último análisis guardado
+const CAMPOS_LISTA = 'id, titulo, etapa, estado, score_total, recomendacion, site_origen, imagenes, categoria_mla, rol_cuenta, origen_ingreso, created_at, updated_at, '
+  + 'margen:analisis->simulacion->margen->margenSPrecio, faltan:analisis->faltan, radar:analisis->radar->por_que'
 
 export async function listarCandidatos() {
   return ok(await supabase.from('cazador_candidatos').select(CAMPOS_LISTA).order('updated_at', { ascending: false }).limit(500)) || []

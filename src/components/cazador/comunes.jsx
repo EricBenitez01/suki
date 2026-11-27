@@ -1,6 +1,46 @@
 import { RECOMENDACIONES } from '../../lib/cazador/puntaje.js'
+import { ESTADOS } from '../../lib/cazador/perfil.js'
+import { SITIOS } from '../../lib/cazador/barridos.js'
 
-export function BadgeRecomendacion({ valor }) {
+// Recomendación del motor en palabras (sin números delante)
+export function Veredicto({ valor }) {
   if (!valor) return null
-  return <span className={`cz-badge r${valor}`}>{valor}. {RECOMENDACIONES[valor]}</span>
+  return <span className={`cz-veredicto r${valor}`}><i aria-hidden="true" />{RECOMENDACIONES[valor]}</span>
+}
+export const BadgeRecomendacion = Veredicto
+
+// Lo que ya se decidió: se ve distinto de la recomendación para no confundirlos
+export function EstadoDecision({ estado }) {
+  if (!estado || estado === 'activo') return null
+  return <span className={`cz-estado ${estado}`}>{ESTADOS[estado] || estado}</span>
+}
+
+export function haceCuanto(fecha, ahora = Date.now()) {
+  const dias = Math.floor((ahora - new Date(fecha).getTime()) / 864e5)
+  if (dias <= 0) return 'hoy'
+  if (dias === 1) return 'ayer'
+  if (dias < 30) return `hace ${dias} días`
+  return new Date(fecha).toLocaleDateString('es-AR')
+}
+
+// Por qué apareció el candidato, resumido para la tarjeta
+export function senalDe(c) {
+  if (c.radar) return 'Radar web'
+  const pais = SITIOS.find(s => s.id === c.site_origen)?.nombre
+  if (c.origen_ingreso === 'barrido') return pais ? `Barrido · ${pais}` : 'Barrido'
+  if (c.origen_ingreso === 'planilla') return 'Planilla'
+  return pais ? `Cargado · ${pais}` : 'Cargado a mano'
+}
+export function Senal({ children }) {
+  return children ? <span className="cz-senal">{children}</span> : null
+}
+
+export function Kpi({ label, value, fuente, destacado = false }) {
+  return (
+    <div className={`cz-kpi${destacado ? ' destacado' : ''}`}>
+      <div className="cz-kpi-label">{label}</div>
+      <div className="cz-kpi-value">{value}</div>
+      {fuente && <div className="cz-fuente">{fuente}</div>}
+    </div>
+  )
 }

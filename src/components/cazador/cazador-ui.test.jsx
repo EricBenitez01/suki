@@ -9,7 +9,9 @@ import PerfilReglas from './PerfilReglas.jsx'
 import BarridosPanel from './BarridosPanel.jsx'
 import AprendizajePanel from './AprendizajePanel.jsx'
 import BienvenidaCazador from './BienvenidaCazador.jsx'
-import { Ficha, Cotizacion, Mercado, Analisis, EvaluacionIA, Decision } from './CandidatoDetalle.jsx'
+import { Ficha, Cotizacion, Mercado, Analisis, EvaluacionIA, Decision, Historial, queFalta } from './CandidatoDetalle.jsx'
+import { TarjetaCandidato } from './CazadorPanel.jsx'
+import { veredictoDe } from '../../lib/cazador/veredicto.js'
 
 const con = el => renderToString(<ToastProvider>{el}</ToastProvider>)
 
@@ -40,7 +42,8 @@ describe('interfaz del Cazador', () => {
       <Mercado candidato={candidato} observaciones={observaciones} onCambio={() => {}} />
       <Analisis analisis={analisis} tcInfo={{ tipo: 'oficial', valor: 1500, fuente: 'test' }} unidades={null} setUnidades={() => {}} onGuardar={() => {}} />
       <EvaluacionIA evaluando={false} onEvaluar={() => {}} evaluacion={{ modelo: 'claude-opus-5', created_at: '2026-11-26', costo_usd: 0.12, resultado: { puntaje: 72, recomendacion: 2, resumen: 'Buen ticket', fortalezas: ['Demanda alta'], riesgos: [{ riesgo: 'Panel TN', severidad: 'media' }], preguntas_proveedor: ['¿Hay versión IPS?'], ncm_sugerido: { codigo: '8528.52.00', descripcion: 'Monitores', confianza: 'media' }, intervenciones_probables: [], datos_faltantes: [], cantidad_prueba_sugerida: 30, explicacion: '...' } }} />
-      <Decision candidato={candidato} decisiones={[{ id: 1, decision: 'testear', motivo_codigo: 'oportunidad', created_at: '2026-11-26', origen: 'planilla' }]} onDecidir={() => {}} />
+      <Decision candidato={candidato} onDecidir={() => {}} />
+      <Historial candidato={candidato} decisiones={[{ id: 1, decision: 'testear', motivo_codigo: 'oportunidad', created_at: '2026-11-26', origen: 'planilla' }]} />
     </>)
     expect(html).toContain('Peso por unidad')
     expect(html).not.toContain('✓ </li>')
@@ -50,6 +53,37 @@ describe('interfaz del Cazador', () => {
     expect(html).toContain('pesimista · base · optimista')
     expect(html).toContain('¿Hay versión IPS?')
     expect(html).toContain('(planilla)')
+  })
+
+  test('el veredicto dice qué conviene, por qué y qué lo cambiaría', () => {
+    const v = veredictoDe(analisis, { minSPrecio: 20 })
+    expect(v.etiqueta).toBe('Descartar')
+    expect(v.titulo).toBe('No conviene así: el margen queda en 10,6 %')
+    expect(v.texto).toContain('Margen sobre precio 10,6% (mínimo 20%)')
+    expect(v.cambiaria.some(x => x.startsWith('Vender a $'))).toBe(true)
+    expect(v.cambiaria.some(x => x.startsWith('Bajar el FOB a cerca de US$'))).toBe(true)
+    const sinCotizar = veredictoDe(analizarDesdeFilas({ candidato, observaciones, tc: 1500 }))
+    expect(sinCotizar.titulo).toBe('Todavía faltan datos para decidir')
+    expect(sinCotizar.cambiaria).toEqual([])
+  })
+
+  test('qué falta para decidir con confianza', () => {
+    const items = queFalta({ candidato: { ...candidato, intervenciones: ['ENACOM'] }, cotizacion, observaciones, ncmFila: ncm, supuestos: {} })
+    expect(items).toContainEqual([false, 'La cotización todavía no está verificada'])
+    expect(items).toContainEqual([true, '3 comparables en ML Argentina'])
+    expect(items).toContainEqual([false, 'Requiere ENACOM: sumá el costo de la homologación'])
+    expect(items).toContainEqual([false, 'Cargá tu capital disponible en Criterios'])
+  })
+
+  test('la tarjeta del tablero muestra señal, margen, veredicto y lo que falta; la decidida, la decisión', () => {
+    const activa = con(<TarjetaCandidato onAbrir={() => {}} c={{ id: 1, titulo: 'Mouse vertical', etapa: 'simulado', estado: 'activo', origen_ingreso: 'barrido', site_origen: 'MLB', margen: 12.34, score_total: 61, recomendacion: 2, faltan: ['derecho de importación (NCM)'], created_at: '2026-11-25' }} />)
+    expect(activa).toContain('Barrido · Brasil')
+    expect(activa).toContain('12,3 %')
+    expect(activa).toContain('Testear')
+    expect(activa).toContain('Falta: <!-- -->derecho de importación (NCM)')
+    const decidida = con(<TarjetaCandidato onAbrir={() => {}} c={{ id: 2, titulo: 'Hub', etapa: 'decision', estado: 'en_espera', recomendacion: 4, created_at: '2026-11-25' }} />)
+    expect(decidida).toContain('En espera')
+    expect(decidida).not.toContain('Descartar')
   })
 
   test('el panel y la pestaña de perfil renderizan sin datos', () => {

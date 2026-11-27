@@ -93,7 +93,7 @@ export function calcularPuntaje(ctx = {}, pesos = PESOS_POR_DEFECTO) {
 }
 
 // Escala 1 a 4 de la planilla (solo una sugerencia: la decisión es del usuario)
-export const RECOMENDACIONES = { 1: 'Traer', 2: 'Testear', 3: 'En espera', 4: 'Descartar' }
+export const RECOMENDACIONES = { 1: 'Traer', 2: 'Testear', 3: 'Esperar', 4: 'Descartar' }
 
 // Sin margen calculado no se recomienda traer ni testear: falta el dato principal.
 // Con poca cobertura del puntaje, como mucho testear.

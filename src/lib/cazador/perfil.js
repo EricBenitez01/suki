@@ -59,15 +59,28 @@ export function intervencionesDeFicha({ conectividad = [], voltaje220, contactoA
   return [...out]
 }
 
+// Nombres en el lenguaje del usuario (los ids son los de la base)
 export const ETAPAS = [
-  { id: 'detectado', nombre: 'Detectado' },
-  { id: 'enriquecido', nombre: 'Enriquecido' },
-  { id: 'origen', nombre: 'Origen y FOB' },
-  { id: 'cotizado', nombre: 'Cotizado' },
-  { id: 'simulado', nombre: 'Simulado' },
-  { id: 'decision', nombre: 'Decisión' },
-  { id: 'seguimiento', nombre: 'Seguimiento' },
+  { id: 'detectado', nombre: 'Nuevo' },
+  { id: 'enriquecido', nombre: 'Con datos de mercado' },
+  { id: 'origen', nombre: 'Con proveedor' },
+  { id: 'cotizado', nombre: 'Costeado' },
+  { id: 'simulado', nombre: 'Para decidir' },
+  { id: 'decision', nombre: 'Decidido' },
+  { id: 'seguimiento', nombre: 'En seguimiento' },
 ]
+
+// El tablero agrupa las siete etapas en cuatro carriles
+export const CARRILES = [
+  { id: 'nuevos', nombre: 'Nuevos', ayuda: 'Del barrido o cargados a mano', etapas: ['detectado', 'enriquecido'] },
+  { id: 'cotizando', nombre: 'Cotizando', ayuda: 'Con proveedor o costeando', etapas: ['origen', 'cotizado'] },
+  { id: 'decidir', nombre: 'Para decidir', ayuda: 'Costeado y simulado', etapas: ['simulado'] },
+  { id: 'decididos', nombre: 'Decididos', ayuda: 'Con motivo, para aprender', etapas: ['decision', 'seguimiento'] },
+]
+export const carrilDe = etapa => CARRILES.find(c => c.etapas.includes(etapa)) || CARRILES[0]
+
+// Estado del candidato después de decidir (distinto de la recomendación del motor)
+export const ESTADOS = { activo: 'Activo', aprobado: 'Aprobado', en_espera: 'En espera', descartado: 'Descartado', importado: 'Importado' }
 
 // Etapa a la que pasa un candidato al completar un paso: solo avanza, nunca retrocede.
 // Devuelve null si ya está en esa etapa o más adelante.
@@ -78,8 +91,8 @@ export function avanzarA(actual, objetivo) {
 
 export const DECISIONES = [
   { id: 'traer', nombre: 'Traer', recomendacion: 1 },
-  { id: 'testear', nombre: 'Pedir muestra / testear', recomendacion: 2 },
-  { id: 'en_espera', nombre: 'En espera', recomendacion: 3 },
+  { id: 'testear', nombre: 'Testear con un lote chico', recomendacion: 2 },
+  { id: 'en_espera', nombre: 'Esperar', recomendacion: 3 },
   { id: 'descartar', nombre: 'Descartar', recomendacion: 4 },
 ]
 
