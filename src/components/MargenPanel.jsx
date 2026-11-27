@@ -341,15 +341,16 @@ function TreemapCell(props) {
       <rect x={x} y={y} width={width} height={height}
         fill={c.stroke} fillOpacity={0.85}
         stroke="var(--bg)" strokeWidth={2} rx={6} ry={6} />
+      {/* stroke="none": si no, el texto hereda el trazo de las celdas y se ve borroso */}
       {showLabel && (
         <>
-          <text x={x + 10} y={y + 20} fill="#fff" fontSize={12} fontWeight={700}
+          <text x={x + 10} y={y + 20} fill="#fff" stroke="none" fontSize={13} fontWeight={600}
             style={{ pointerEvents: 'none' }}>
             {(name || '').slice(0, Math.floor(width / 7))}
           </text>
-          <text x={x + 10} y={y + 38} fill="#fff" fontSize={11} fontWeight={600} opacity={0.85}
-            style={{ pointerEvents: 'none' }}>
-            {margenPct != null ? `${margenPct.toFixed(1)}%` : ''}
+          <text x={x + 10} y={y + 38} fill="#fff" stroke="none" fontSize={12} fontWeight={500} opacity={0.9}
+            style={{ pointerEvents: 'none', fontFamily: 'var(--font-num)' }}>
+            {margenPct != null ? `${margenPct.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : ''}
           </text>
         </>
       )}
