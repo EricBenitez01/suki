@@ -33,7 +33,8 @@
 .cz-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Detalle */
-.cz-detalle { position: fixed; inset: 0 0 0 auto; width: min(980px, 100vw); background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); z-index: 60; overflow-y: auto; }
+/* Empieza debajo del encabezado de la app (z-index 100): si no, le tapa el título y el botón Cerrar */
+.cz-detalle { position: fixed; inset: var(--header-h) 0 0 auto; width: min(980px, 100vw); background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); z-index: 60; overflow-y: auto; }
 .cz-detalle-head { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 20px; display: flex; gap: 12px; align-items: flex-start; z-index: 1; }
 .cz-detalle-body { padding: 16px 20px 40px; display: grid; gap: 16px; }
 .cz-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }

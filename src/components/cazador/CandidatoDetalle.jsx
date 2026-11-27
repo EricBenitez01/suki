@@ -279,7 +279,8 @@ export function Mercado({ candidato, observaciones, onCambio }) {
 export function Analisis({ analisis, tcInfo, unidades, setUnidades, onGuardar }) {
   const { costeo, simulacion: s, ventasMes: v, precioVenta, reglas, puntaje, faltan } = analisis
   return (
-    <Seccion titulo="Cotizado y simulado" extra={<button className="btn-sm primary" onClick={onGuardar}>Guardar simulación</button>}>
+    // Sin tipo de cambio el análisis está incompleto: no se deja guardar hasta que llegue
+    <Seccion titulo="Cotizado y simulado" extra={<button className="btn-sm primary" onClick={onGuardar} disabled={!tcInfo?.valor} title={tcInfo?.valor ? undefined : 'Esperando el tipo de cambio'}>{tcInfo?.valor ? 'Guardar simulación' : 'Esperando el dólar…'}</button>}>
       <div className="form-row" style={{ alignItems: 'end' }}>
         <div className="form-group"><label className="form-label">Unidades del lote</label>
           <input className="form-input mono" type="number" value={unidades ?? ''} onChange={e => setUnidades(e.target.value ? Number(e.target.value) : null)} placeholder="MOQ" /></div>
