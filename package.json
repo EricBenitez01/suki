@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "node scripts/dev-api.mjs",
+    "dev:todo": "node scripts/dev-todo.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

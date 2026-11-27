@@ -55,6 +55,7 @@ export function handlerCuenta(deps = {}) {
       const accion = req.query?.accion
       if (accion === 'conectar') {
         exigirMetodo(req, 'GET')
+        if (!d.config.clientId) throw new HttpError(500, 'Falta configurar MELI_CLIENT_ID en el servidor')
         const state = randomBytes(16).toString('hex')
         const url = new URL(d.config.authUrl)
         url.search = new URLSearchParams({

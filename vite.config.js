@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // En local, /api lo sirve scripts/dev-api.mjs (en Vercel son funciones)
+  server: { proxy: { '/api': 'http://localhost:3001' } },
   test: {
     globals: true,
     environment: 'node',
