@@ -86,7 +86,7 @@ function TablaCandidatos({ candidatos, onAbrir }) {
   )
 }
 
-export default function CazadorPanel({ tcRates }) {
+export default function CazadorPanel({ tcRates, fichaRecibida = null, onFichaUsada }) {
   const showToast = useToast()
   const [tab, setTab] = useState('tablero')
   const [candidatos, setCandidatos] = useState([])
@@ -108,6 +108,10 @@ export default function CazadorPanel({ tcRates }) {
     cargarPerfil().then(p => setPerfilCargado(p ? 'si' : 'no')).catch(() => setPerfilCargado('si'))
     gastoIa().catch(err => { if (err.code === 'plan_sin_cazador') setSinPlan(true) })
   }, [])
+
+  // Página mandada con el botón "Enviar al Cazador": abre la carga de cotización ya completa
+  useEffect(() => { if (fichaRecibida) setNuevo(true) }, [fichaRecibida])
+  const cerrarNuevo = () => { setNuevo(false); onFichaUsada?.() }
 
   const visibles = candidatos.filter(c => filtro === 'todos' || (filtro === 'activos' ? c.estado !== 'descartado' : c.estado === filtro))
 
@@ -166,8 +170,9 @@ export default function CazadorPanel({ tcRates }) {
 
       {nuevo && (
         <NuevoCandidatoModal
-          onClose={() => setNuevo(false)}
-          onCreado={c => { setNuevo(false); recargar(); setAbierto(c.id) }}
+          inicial={fichaRecibida && { modo: 'cotizacion', ...fichaRecibida }}
+          onClose={cerrarNuevo}
+          onCreado={c => { cerrarNuevo(); recargar(); setAbierto(c.id) }}
         />
       )}
       {abierto && (

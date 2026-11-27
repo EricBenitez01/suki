@@ -22,6 +22,7 @@ import LoginPage from './components/LoginPage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import PendingActivation from './components/PendingActivation.jsx'
 import CazadorPanel from './components/cazador/CazadorPanel.jsx'
+import { leerFichaRecibida } from './lib/cazador/marcador.js'
 import { calcularComparativa, DEFAULTS } from './lib/calculations.js'
 import { saveSimulacion, addProducto } from './lib/db.js'
 import { claimMeliConnection, refreshMeliConnectionStatus } from './lib/meli.js'
@@ -71,6 +72,7 @@ function AppInner() {
   const [savedFlash, setSavedFlash] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [tcRates, setTcRates] = useState(null)
+  const [fichaRecibida, setFichaRecibida] = useState(null)
   const [isDark, setIsDark] = useState(() => {
     try { return localStorage.getItem('suki_dark') === 'true' } catch { return false }
   })
@@ -97,6 +99,14 @@ function AppInner() {
       window.history.replaceState({}, '', window.location.pathname)
     } else {
       refreshMeliConnectionStatus()
+    }
+
+    // Botón "Enviar al Cazador": la página del proveedor llega en el fragmento de la URL
+    if (params.get('cazador') === 'recibir') {
+      const ficha = leerFichaRecibida(window.location.hash)
+      window.history.replaceState({}, '', window.location.pathname)
+      if (ficha) { setFichaRecibida(ficha); setView('cazador') }
+      else showToast('No llegó el texto de la página. Probá de nuevo con el botón Enviar al Cazador.', 'error')
     }
   }, [session?.user?.id])
 
@@ -217,7 +227,7 @@ function AppInner() {
 
           {view === 'dashboard' && <ErrorBoundary label="Dashboard de Salud"><DashboardSaludPanel onNavigate={setView} /></ErrorBoundary>}
           {view === 'plmensual' && <ErrorBoundary label="P&L Mensual"><PLMensualPanel onNavigate={setView} /></ErrorBoundary>}
-          {view === 'cazador' && <ErrorBoundary label="Cazador de productos"><CazadorPanel tcRates={tcRates} /></ErrorBoundary>}
+          {view === 'cazador' && <ErrorBoundary label="Cazador de productos"><CazadorPanel tcRates={tcRates} fichaRecibida={fichaRecibida} onFichaUsada={() => setFichaRecibida(null)} /></ErrorBoundary>}
 
           {view === 'cotizador' && (
             <ErrorBoundary label="Cotizador">

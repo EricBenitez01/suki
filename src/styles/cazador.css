@@ -58,3 +58,9 @@
   .cz-detalle-body { padding: 12px 16px 32px; }
   .cz-detalle-head { padding: 12px 16px; }
 }
+
+/* Botón "Enviar al Cazador" (marcador del navegador) */
+.cz-marcador { margin-top: 12px; font-size: 13px; }
+.cz-marcador summary { cursor: pointer; color: var(--ink-mute); }
+.cz-marcador p { margin: 8px 0; }
+.cz-marcador a.btn-sm { display: inline-block; cursor: grab; text-decoration: none; }

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../../contexts/ToastContext.jsx'
 import { apiCazador } from '../../lib/cazador/db.js'
+import { hrefMarcador } from '../../lib/cazador/marcador.js'
 
 export function leerArchivoBase64(file) {
   return new Promise((resolve, reject) => {
@@ -11,12 +12,27 @@ export function leerArchivoBase64(file) {
   })
 }
 
-export default function NuevoCandidatoModal({ onClose, onCreado }) {
+// Marcador para la barra de favoritos. El href se pone a mano: React no acepta "javascript:" en JSX.
+export function EnviarAlCazador() {
+  const ref = useRef(null)
+  useEffect(() => { ref.current?.setAttribute('href', hrefMarcador(window.location.origin)) }, [])
+  return (
+    <details className="cz-marcador">
+      <summary>¿Cotizás seguido? Mandá la página del proveedor en un clic</summary>
+      <p>Arrastrá este botón a la barra de favoritos. Cuando estés en una ficha de Alibaba, 1688 o cualquier proveedor, tocalo: se abre el Cazador con el texto de la página listo para que la IA lo lea.</p>
+      <a ref={ref} className="btn-sm" onClick={e => e.preventDefault()} title="Arrastralo a la barra de favoritos">Enviar al Cazador</a>
+      <p className="cz-fuente">El texto no pasa por ningún servidor hasta que confirmás "Crear candidato".</p>
+    </details>
+  )
+}
+
+// inicial: { modo, texto, url } (p. ej. una página que llegó con el botón Enviar al Cazador)
+export default function NuevoCandidatoModal({ onClose, onCreado, inicial = null }) {
   const showToast = useToast()
-  const [modo, setModo] = useState('link')
-  const [url, setUrl] = useState('')
+  const [modo, setModo] = useState(inicial?.modo || 'link')
+  const [url, setUrl] = useState(inicial?.url || '')
   const [titulo, setTitulo] = useState('')
-  const [texto, setTexto] = useState('')
+  const [texto, setTexto] = useState(inicial?.texto || '')
   const [archivo, setArchivo] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState(null)
@@ -88,6 +104,7 @@ export default function NuevoCandidatoModal({ onClose, onCreado }) {
                 <input className="form-input" value={url} onChange={e => setUrl(e.target.value)} />
               </div>
               <div className="form-hint">La IA extrae FOB por escalón, MOQ, peso, medidas y datos del proveedor. Siempre revisalo antes de usarlo.</div>
+              {inicial?.texto ? <div className="cz-aviso" style={{ marginTop: 10 }}>Llegó la página del proveedor. Revisá el texto y tocá "Crear candidato".</div> : <EnviarAlCazador />}
             </>
           )}
 
