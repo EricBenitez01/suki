@@ -7,8 +7,8 @@
 //   node scripts/configurar.mjs --deploy   → además publica en producción y verifica la API
 //
 // Pide (Enter deja el valor que ya estaba):
-//   - SUPABASE_SERVICE_ROLE_KEY: Supabase → Project Settings → API Keys → service_role (secret)
-//   - ANTHROPIC_API_KEY: console.anthropic.com → API Keys (la cuenta necesita saldo)
+//   - SUPABASE_SERVICE_ROLE_KEY: Supabase → Project Settings → API Keys → service_role (secret). Obligatoria.
+//   - ANTHROPIC_API_KEY: console.anthropic.com → API Keys (la cuenta necesita saldo). Opcional: sin ella la IA queda apagada.
 // Genera solo: MELI_TOKEN_KEY y CAZADOR_CRON_SECRET (si no existían).
 import { createInterface } from 'node:readline/promises'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -43,6 +43,7 @@ env.CAZADOR_CRON_SECRET ||= randomBytes(24).toString('hex')
 rl?.close()
 
 // Valida las claves antes de usarlas: una clave mal copiada acá ahorra un deploy roto
+const avisos = []
 async function validarClaves() {
   const errores = []
   if (!publico.VITE_SUPABASE_URL) errores.push('Falta VITE_SUPABASE_URL en .env.local')
@@ -54,7 +55,8 @@ async function validarClaves() {
     const { error } = await db.auth.admin.listUsers({ page: 1, perPage: 1 })
     if (error) errores.push(`SUPABASE_SERVICE_ROLE_KEY no sirve (${error.message}). Copiá la service_role, no la anon.`)
   }
-  if (!env.ANTHROPIC_API_KEY) errores.push('Falta ANTHROPIC_API_KEY')
+  // Sin Anthropic el sistema arranca igual: barridos de ML, costeo y tablero andan; la IA queda apagada
+  if (!env.ANTHROPIC_API_KEY) avisos.push('Sin ANTHROPIC_API_KEY: la IA queda apagada (radar web, evaluación y lectura de cotizaciones). Cargala después con este mismo comando.')
   else {
     const { default: Anthropic } = await import('@anthropic-ai/sdk')
     try { await new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }).models.list({ limit: 1 }) }
@@ -65,14 +67,15 @@ async function validarClaves() {
 
 const errores = await validarClaves()
 for (const e of errores) console.log(`✗ ${e}`)
-if (!errores.length) console.log('✓ Claves de Supabase y Anthropic verificadas')
+for (const a of avisos) console.log(`! ${a}`)
+if (!errores.length) console.log(`✓ ${env.ANTHROPIC_API_KEY ? 'Claves de Supabase y Anthropic verificadas' : 'Clave de Supabase verificada'}`)
 
 writeFileSync(ARCHIVO, Object.entries(env).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('\n') + '\n')
 console.log(`✓ ${ARCHIVO} actualizado (está en .gitignore)`)
 
 const produccion = args.has('--vercel') || args.has('--cron') || args.has('--deploy')
 if (produccion && errores.length) {
-  console.log('\nNo toco producción hasta que las dos claves funcionen. Corregilas y volvé a correr el comando.')
+  console.log('\nNo toco producción hasta que las claves funcionen. Corregilas y volvé a correr el comando.')
   process.exit(1)
 }
 
