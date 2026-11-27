@@ -327,6 +327,20 @@ export function Analisis({ analisis, tcInfo, unidades, setUnidades, onGuardar })
 }
 
 // ── Evaluación IA ───────────────────────────────────────────────────────────
+// Lo que la IA encontró en la web antes de evaluar, con sus fuentes
+export function InvestigacionWeb({ inv }) {
+  if (!inv.resumen) return inv.error ? <div className="cz-fuente" style={{ marginTop: 8 }}>Investigación web: {inv.error}</div> : null
+  return (
+    <details style={{ marginTop: 8 }}>
+      <summary style={{ cursor: 'pointer', fontSize: 13 }}>Investigación web ({inv.fuentes.length} fuentes)</summary>
+      <p style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{inv.resumen}</p>
+      <ul className="cz-list">
+        {inv.fuentes.map(f => <li key={f.url}><a href={f.url} target="_blank" rel="noreferrer noopener">{f.titulo}</a>{f.cita && <span className="cz-fuente"> — “{f.cita}”</span>}</li>)}
+      </ul>
+    </details>
+  )
+}
+
 export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
   const r = evaluacion?.resultado
   return (
@@ -350,6 +364,7 @@ export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
             </div>
           </div>
           <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer', fontSize: 13 }}>Explicación completa</summary><p style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{r.explicacion}</p></details>
+          {r.investigacion_web && <InvestigacionWeb inv={r.investigacion_web} />}
         </>
       )}
     </Seccion>

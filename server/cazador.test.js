@@ -137,6 +137,69 @@ describe('IA del Cazador', () => {
     expect(cliente.beta.messages.create).not.toHaveBeenCalled()
   })
 
+  describe('investigación web antes de evaluar', () => {
+    const EVALUACION = { puntaje: 60, recomendacion: 3, resumen: 'r', fortalezas: [], riesgos: [], preguntas_proveedor: [], ncm_sugerido: null, intervenciones_probables: [], datos_faltantes: [], cantidad_prueba_sugerida: null, explicacion: 'e' }
+    const busqueda = (stop, extra = []) => ({
+      model: 'claude-sonnet-5', stop_reason: stop,
+      usage: { input_tokens: 2000, output_tokens: 300, server_tool_use: { web_search_requests: 2 } },
+      content: [
+        { type: 'text', text: 'Voy a buscar.' },
+        { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'auriculares bluetooth ENACOM' } },
+        { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [] },
+        ...extra,
+      ],
+    })
+    const conclusion = [
+      { type: 'text', text: '- Requiere homologación ENACOM', citations: [{ url: 'https://www.enacom.gob.ar/x', title: 'ENACOM', cited_text: 'equipos Bluetooth' }] },
+      { type: 'text', text: '\n- Quejas por batería', citations: [{ url: 'https://www.enacom.gob.ar/x', title: 'ENACOM' }] },
+    ]
+
+    test('busca sin Mercado Libre, sigue las pausas y pasa el resumen con fuentes a la evaluación', async () => {
+      const cliente = {
+        messages: { create: vi.fn().mockResolvedValueOnce(busqueda('pause_turn')).mockResolvedValueOnce(busqueda('end_turn', conclusion)) },
+        beta: { messages: { create: vi.fn(async () => respuestaClaude(EVALUACION)) } },
+      }
+      const datos = datosFalsos()
+      const out = await crearIA({ cliente, datos }).evaluar({ orgId: 'o', candidatoId: 1, paquete: { candidato: { titulo: 'Auriculares' } }, topeUsd: 20, investigarWeb: true })
+
+      const [primera, segunda] = cliente.messages.create.mock.calls.map(c => c[0])
+      expect(primera.model).toBe('claude-sonnet-5')
+      expect(primera.tools[0]).toMatchObject({ type: 'web_search_20260209', max_uses: 3 })
+      expect(primera.tools[0].blocked_domains).toEqual(expect.arrayContaining(['mercadolibre.com.ar', 'mercadolivre.com.br']))
+      expect(segunda.messages.at(-1)).toMatchObject({ role: 'assistant' })
+
+      const pedidoEvaluacion = cliente.beta.messages.create.mock.calls[0][0].messages[0].content
+      expect(pedidoEvaluacion).toContain('investigacion_web')
+      expect(pedidoEvaluacion).toContain('Requiere homologación ENACOM')
+      expect(out.investigacion_web.resumen).toBe('- Requiere homologación ENACOM\n- Quejas por batería')
+      expect(out.investigacion_web.fuentes).toEqual([{ url: 'https://www.enacom.gob.ar/x', titulo: 'ENACOM', cita: 'equipos Bluetooth' }])
+
+      const investigacion = datos.costos.filter(c => c.operacion === 'investigacion')
+      expect(investigacion).toHaveLength(2)
+      expect(investigacion[0].busquedas_web).toBe(2)
+      expect(investigacion[0].costo_usd).toBeCloseTo((2000 * 2 + 300 * 10) / 1e6 + 2 * 0.01, 6)
+    })
+
+    test('si la búsqueda está deshabilitada en la cuenta, evalúa igual y lo avisa', async () => {
+      const error = Object.assign(new Error('web search is not enabled for this organization'), { status: 400 })
+      const cliente = {
+        messages: { create: vi.fn().mockRejectedValue(error) },
+        beta: { messages: { create: vi.fn(async () => respuestaClaude(EVALUACION)) } },
+      }
+      const out = await crearIA({ cliente, datos: datosFalsos() }).evaluar({ orgId: 'o', paquete: {}, topeUsd: 20, investigarWeb: true })
+      expect(out.puntaje).toBe(60)
+      expect(out.investigacion_web).toMatchObject({ resumen: null, error: 'La búsqueda web está deshabilitada en la cuenta de Anthropic' })
+      expect(cliente.beta.messages.create.mock.calls[0][0].messages[0].content).not.toContain('investigacion_web')
+    })
+
+    test('apagada en el perfil no busca', async () => {
+      const cliente = { messages: { create: vi.fn() }, beta: { messages: { create: vi.fn(async () => respuestaClaude(EVALUACION)) } } }
+      const out = await crearIA({ cliente, datos: datosFalsos() }).evaluar({ orgId: 'o', paquete: {}, topeUsd: 20 })
+      expect(cliente.messages.create).not.toHaveBeenCalled()
+      expect(out.investigacion_web).toBeUndefined()
+    })
+  })
+
   test('un rechazo de la IA no se guarda como evaluación', async () => {
     const cliente = { beta: { messages: { create: vi.fn(async () => ({ stop_reason: 'refusal', content: [], usage: {} })) } } }
     const datos = datosFalsos()

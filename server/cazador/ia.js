@@ -2,10 +2,28 @@
 // (modelo capaz), con tope mensual de gasto, caché por hash y registro de costos.
 import { createHash } from 'node:crypto'
 import { HttpError } from '../http.js'
-import { PROMPT_VERSION, SCHEMA_EXTRACCION, SISTEMA_EXTRACCION, SCHEMA_EVALUACION, SISTEMA_EVALUACION, contextoOrg } from './prompts.js'
+import {
+  PROMPT_VERSION, SCHEMA_EXTRACCION, SISTEMA_EXTRACCION, SCHEMA_EVALUACION, SISTEMA_EVALUACION, SISTEMA_INVESTIGACION,
+  consultaInvestigacion, contextoOrg,
+} from './prompts.js'
 
 export const MODELO_EXTRACCION = 'claude-haiku-4-5'
 export const MODELO_EVALUACION = 'claude-opus-5'
+export const MODELO_INVESTIGACION = 'claude-sonnet-5'
+
+export const PRECIO_BUSQUEDA_USD = 0.01 // US$10 cada 1.000 búsquedas web
+// Mercado Libre se consulta solo por su API oficial: nunca como resultado de búsqueda web.
+// Cada dominio cubre sus subdominios.
+export const DOMINIOS_BLOQUEADOS = [
+  'mercadolibre.com', 'mercadolibre.com.ar', 'mercadolivre.com.br', 'mercadolibre.com.mx', 'mercadolibre.cl',
+  'mercadolibre.com.co', 'mercadolibre.com.uy', 'mercadolibre.com.pe', 'mercadolibre.com.ve', 'mercadolibre.com.ec',
+  'mercadopago.com', 'mercadopago.com.ar', 'mlstatic.com',
+]
+const HERRAMIENTA_BUSQUEDA = {
+  type: 'web_search_20260209', name: 'web_search', max_uses: 3, blocked_domains: DOMINIOS_BLOQUEADOS,
+  user_location: { type: 'approximate', country: 'AR', timezone: 'America/Argentina/Buenos_Aires' },
+}
+const MAX_CONTINUACIONES = 3
 
 // USD por millón de tokens (precios de lista)
 export const PRECIOS = {
@@ -23,7 +41,22 @@ export function costoUsd(modelo, usage = {}) {
     (usage.output_tokens || 0) * p.out +
     (usage.cache_read_input_tokens || 0) * p.cacheRead +
     (usage.cache_creation_input_tokens || 0) * p.cacheWrite
-  ) / 1e6
+  ) / 1e6 + (usage.server_tool_use?.web_search_requests || 0) * PRECIO_BUSQUEDA_USD
+}
+
+// Texto final de una investigación web y las fuentes que citó (sin repetir URLs).
+// El texto previo a la última búsqueda ("voy a buscar…") se descarta.
+export function resumenConFuentes(contenido = []) {
+  const ultimaHerramienta = contenido.findLastIndex(b => b.type !== 'text')
+  const textos = contenido.slice(ultimaHerramienta + 1).filter(b => b.type === 'text')
+  const fuentes = new Map()
+  for (const b of contenido.filter(x => x.type === 'text')) {
+    for (const c of b.citations || []) {
+      if (c.url && !fuentes.has(c.url)) fuentes.set(c.url, { url: c.url, titulo: c.title || c.url, cita: c.cited_text || null })
+    }
+  }
+  const resumen = textos.map(b => b.text).join('').trim()
+  return { resumen: resumen || null, fuentes: [...fuentes.values()].slice(0, 12) }
 }
 
 export function hashEntrada(obj) {
@@ -56,9 +89,34 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
       org_id: orgId, modelo, operacion, candidato_id: candidatoId ?? null,
       tokens_in: u.input_tokens || 0, tokens_out: u.output_tokens || 0,
       tokens_cache_read: u.cache_read_input_tokens || 0, tokens_cache_write: u.cache_creation_input_tokens || 0,
+      busquedas_web: u.server_tool_use?.web_search_requests || 0,
       costo_usd: costo,
     })
     return costo
+  }
+
+  // Investigación web previa a la evaluación: regulación, reseñas y tendencias, con fuentes.
+  // Si falla (búsqueda deshabilitada en la cuenta de Anthropic, error de la API), la evaluación sigue sin ella.
+  async function investigar({ orgId, candidatoId, paquete }) {
+    const messages = [{ role: 'user', content: consultaInvestigacion(paquete) }]
+    const contenido = []
+    let costo = 0
+    try {
+      for (let i = 0; i <= MAX_CONTINUACIONES; i++) {
+        const resp = await cliente.messages.create({
+          model: MODELO_INVESTIGACION, max_tokens: 4000, system: SISTEMA_INVESTIGACION, tools: [HERRAMIENTA_BUSQUEDA], messages,
+        })
+        costo += await registrar(orgId, 'investigacion', resp, candidatoId)
+        contenido.push(...(resp.content || []))
+        // Búsqueda larga pausada: se reenvía lo que vino tal cual para que siga
+        if (resp.stop_reason !== 'pause_turn') break
+        messages.push({ role: 'assistant', content: resp.content })
+      }
+    } catch (err) {
+      const deshabilitada = /web search/i.test(err?.message || '') && err?.status === 400
+      return { resumen: null, fuentes: [], costoUsd: costo, error: deshabilitada ? 'La búsqueda web está deshabilitada en la cuenta de Anthropic' : 'No se pudo investigar en la web' }
+    }
+    return { ...resumenConFuentes(contenido), costoUsd: costo }
   }
 
   // contenido: { texto?, archivo?: { base64, mime } } — mime image/* o application/pdf
@@ -87,12 +145,16 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
   }
 
   // paquete: lo que ve la IA del candidato (análisis, ficha, decisiones parecidas, NCM)
-  async function evaluar({ orgId, candidatoId, simulacionId = null, paquete, perfilMd, reglas, modelo = MODELO_EVALUACION, topeUsd }) {
-    const inputHash = hashEntrada({ modelo, paquete, perfilMd, reglas })
+  async function evaluar({ orgId, candidatoId, simulacionId = null, paquete, perfilMd, reglas, modelo = MODELO_EVALUACION, topeUsd, investigarWeb = false }) {
+    const inputHash = hashEntrada({ modelo, paquete, perfilMd, reglas, investigarWeb })
     const enCache = await datos.evaluacionPorHash(orgId, inputHash)
     if (enCache) return { ...enCache.resultado, _cache: true, _evaluacionId: enCache.id }
 
     await controlarTope(orgId, topeUsd, 1)
+    const investigacion = investigarWeb ? await investigar({ orgId, candidatoId, paquete }) : null
+    const entrada = investigacion?.resumen
+      ? { ...paquete, investigacion_web: { resumen: investigacion.resumen, fuentes: investigacion.fuentes.map(f => ({ titulo: f.titulo, url: f.url })) } }
+      : paquete
     const resp = await cliente.beta.messages.create({
       model: modelo,
       max_tokens: 16000,
@@ -105,10 +167,13 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
         // Perfil y reglas cambian poco: quedan en caché entre candidatos de la misma org
         { type: 'text', text: contextoOrg({ perfilMd, reglas }), cache_control: { type: 'ephemeral' } },
       ],
-      messages: [{ role: 'user', content: `Evaluá este candidato.\n\n${JSON.stringify(paquete, null, 2)}` }],
+      messages: [{ role: 'user', content: `Evaluá este candidato.\n\n${JSON.stringify(entrada, null, 2)}` }],
     })
-    const costo = await registrar(orgId, 'evaluacion', resp, candidatoId)
-    const resultado = primerTexto(resp)
+    const costo = await registrar(orgId, 'evaluacion', resp, candidatoId) + (investigacion?.costoUsd || 0)
+    const resultado = {
+      ...primerTexto(resp),
+      ...(investigacion && { investigacion_web: { resumen: investigacion.resumen, fuentes: investigacion.fuentes, error: investigacion.error || null } }),
+    }
     const fila = await datos.guardarEvaluacion({
       org_id: orgId, candidato_id: candidatoId, simulacion_id: simulacionId,
       modelo: resp.model || modelo, prompt_version: PROMPT_VERSION, input_hash: inputHash,
@@ -119,5 +184,5 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
     return { ...resultado, _cache: false, _evaluacionId: fila?.id, _costoUsd: costo, _modelo: resp.model || modelo }
   }
 
-  return { extraer, evaluar }
+  return { extraer, evaluar, investigar }
 }

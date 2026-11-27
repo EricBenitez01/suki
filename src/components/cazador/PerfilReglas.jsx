@@ -89,7 +89,11 @@ function Perfil() {
             <input className="form-input" value={(s.excluirMarcas || []).join(', ')} onChange={e => set('excluirMarcas', e.target.value.split(',').map(x => x.trim()).filter(Boolean))} placeholder="Marca A, Marca B" /></div>
           <div className="form-group"><label className="form-label">Modelo para evaluar</label>
             <select className="form-input" value={s.modeloEvaluacion} onChange={e => set('modeloEvaluacion', e.target.value)}>
-              {MODELOS_EVALUACION.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
+              {MODELOS_EVALUACION.map(m => <option key={m} value={m}>{m}</option>)}</select>
+            <label style={{ fontSize: 13, display: 'block', marginTop: 8 }}>
+              <input type="checkbox" checked={s.buscarEnWeb !== false} onChange={e => set('buscarEnWeb', e.target.checked)} /> Investigar en la web antes de evaluar
+            </label>
+            <div className="form-hint">Hasta 3 búsquedas: regulación, reseñas y tendencias, con fuentes. Nunca en Mercado Libre. Suma unos US$0,03 más tokens por evaluación.</div></div>
           <div className="form-group"><label className="form-label">Tope mensual de IA (US$)</label>
             <input className="form-input mono" type="number" value={s.topeIaUsd ?? ''} onChange={e => set('topeIaUsd', num(e.target.value))} />
             {gasto && <div className="form-hint">Este mes: US${gasto.gastoMesUsd.toFixed(2)} de US${gasto.topeUsd}{gasto.plan ? ` (tope del plan ${NOMBRES_PLAN[gasto.plan] || gasto.plan}: US$${gasto.limites?.topeIaUsd ?? '—'})` : ''}</div>}

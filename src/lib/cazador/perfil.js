@@ -12,6 +12,7 @@ export const SUPUESTOS_POR_DEFECTO = {
   topePruebaUsd: 1500,
   topeIaUsd: 20,                  // tope mensual de gasto en IA
   modeloEvaluacion: 'claude-opus-5',
+  buscarEnWeb: true,              // investigación web antes de evaluar (regulación, reseñas, tendencias; nunca ML)
   percentilPrecio: 50,
   umbralesDemanda: { alta: 5000, media: 1000, baja: 100 },
   // Cargos de venta por defecto (se pisan con los de ML cuando hay token)

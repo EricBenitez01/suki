@@ -182,7 +182,7 @@ async function evaluar({ body, usuario, datos, ia }) {
   const modelo = MODELOS_EVALUACION.includes(s.modeloEvaluacion) ? s.modeloEvaluacion : MODELOS_EVALUACION[0]
   const evaluacion = await ia(datos).evaluar({
     orgId: usuario.orgId, candidatoId: candidato_id, paquete, perfilMd: perfil?.contenido_md, reglas: reglasDeFilas(reglas),
-    modelo, topeUsd: topeIaEfectivo(usuario.plan, s.topeIaUsd),
+    modelo, topeUsd: topeIaEfectivo(usuario.plan, s.topeIaUsd), investigarWeb: s.buscarEnWeb !== false,
   })
   await datos.actualizarCandidato(candidato_id, {
     analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,

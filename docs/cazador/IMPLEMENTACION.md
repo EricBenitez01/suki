@@ -50,6 +50,7 @@ Complementa a [PLAN.md](PLAN.md). Describe lo que está construido, cómo se con
 
 - Extracción: `claude-haiku-4-5`, salida JSON con esquema; las intervenciones (ENACOM, Seguridad Eléctrica, INAL, juguetes) se deducen en código, no las decide la IA.
 - Evaluación: modelo del perfil (por defecto `claude-opus-5`), pensamiento adaptativo, `fallbacks: "default"`, perfil y reglas en caché y caché por hash de la entrada.
+- Investigación web antes de evaluar (se apaga en el perfil): `claude-sonnet-5` con la búsqueda web de la API de Claude (`web_search_20260209`, hasta 3 búsquedas, US$10 cada 1.000). Busca regulación, reseñas y tendencias; los dominios de Mercado Libre y Mercado Pago están bloqueados (ML solo por su API oficial). El resumen y sus fuentes se guardan con la evaluación. Si la búsqueda falla o está deshabilitada en la cuenta de Anthropic, se evalúa sin ella. Es una llamada aparte porque las citas de la búsqueda no conviven con la salida JSON.
 - Tope mensual: el menor entre el perfil y el plan. Cada llamada queda en `cazador_costos_ia`.
 
 ## Tests
