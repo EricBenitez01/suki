@@ -70,6 +70,35 @@ export function datosWorker(db) {
     perfil: async orgId => ok(await t('cazador_perfil').select('*').eq('org_id', orgId).order('version', { ascending: false }).limit(1).maybeSingle()),
     reglas: async orgId => ok(await t('cazador_reglas_vigentes').select('*').eq('org_id', orgId)) || [],
     crearAlerta: async (orgId, fila) => ok(await t('cazador_alertas').insert({ ...fila, org_id: orgId })),
+    // ── scraper ──
+    fuentesActivas: async orgId => ok(await t('cazador_fuentes').select('id').eq('org_id', orgId).eq('activo', true).eq('acepto_terminos', true)) || [],
+    fuente: async (orgId, id) => ok(await t('cazador_fuentes').select('*').eq('org_id', orgId).eq('id', id).maybeSingle()),
+    contarPaginas: async (runId, fuenteId) => {
+      const { count, error } = await t('cazador_jobs').select('id', { count: 'exact', head: true })
+        .eq('run_id', runId).eq('tipo', 'pagina').eq('payload->>fuente_id', String(fuenteId))
+      if (error) throw new HttpError(500, error.message)
+      return count || 0
+    },
+    jobsPendientesDeTipo: async (runId, tipos) => {
+      const { count, error } = await t('cazador_jobs').select('id', { count: 'exact', head: true })
+        .eq('run_id', runId).in('tipo', tipos).in('estado', ['pendiente', 'corriendo'])
+      if (error) throw new HttpError(500, error.message)
+      return count || 0
+    },
+    receta: async (orgId, plantilla) => ok(await t('cazador_recetas').select('*').eq('org_id', orgId).eq('plantilla', plantilla).maybeSingle()),
+    actualizarReceta: async (id, cambios) => ok(await t('cazador_recetas').update({ ...cambios, updated_at: new Date().toISOString() }).eq('id', id)),
+    guardarReceta: async (orgId, fila) => ok(await t('cazador_recetas')
+      .upsert({ ...fila, org_id: orgId, updated_at: new Date().toISOString() }, { onConflict: 'org_id,plantilla' })),
+    hallazgoPorHash: async (orgId, hash) => ok(await t('cazador_hallazgos').select('id').eq('org_id', orgId).eq('url_hash', hash).maybeSingle()),
+    // Devuelve null si la misma URL ya estaba (índice único por org y URL)
+    guardarHallazgo: async (orgId, fila) => {
+      const { data, error } = await t('cazador_hallazgos').insert({ ...fila, org_id: orgId }).select('id').single()
+      if (error?.code === '23505') return null
+      return ok({ data, error })
+    },
+    hallazgosSinRefinar: async (orgId, runId, n) => ok(await t('cazador_hallazgos').select('id, titulo, marca, precio, moneda, url')
+      .eq('org_id', orgId).eq('run_id', runId).eq('refinado', false).order('id').limit(n)) || [],
+    marcarRefinados: async (orgId, ids) => ids.length ? ok(await t('cazador_hallazgos').update({ refinado: true }).eq('org_id', orgId).in('id', ids)) : null,
     // El plan está en cada perfil y es el mismo para toda la org
     planDeOrg: async orgId => ok(await t('profiles').select('plan').eq('org_id', orgId).limit(1).maybeSingle())?.plan || 'starter',
   }

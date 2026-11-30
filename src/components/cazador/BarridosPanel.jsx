@@ -3,6 +3,7 @@ import { useToast } from '../../contexts/ToastContext.jsx'
 import { apiCazador, listarBarridos, guardarBarrido, borrarBarrido, listarRuns, listarAlertas, marcarAlerta, cargarPerfil } from '../../lib/cazador/db.js'
 import { SITIOS, DIAS, NOMBRES_CATEGORIAS } from '../../lib/cazador/barridos.js'
 import { supuestosEfectivos } from '../../lib/cazador/perfil.js'
+import FuentesWebPanel from './FuentesWebPanel.jsx'
 
 function SelectorMercados({ sites, setSites, categorias, setCategorias, sugeridas }) {
   const [otra, setOtra] = useState('')
@@ -77,9 +78,11 @@ export default function BarridosPanel({ onAbrirTablero }) {
           <button className="btn-sm primary" disabled={corriendo || !sites.length || !categorias.length} onClick={() => correr({ sites, categorias })}>
             {corriendo ? 'Encolando…' : `Barrer ${sites.length} mercado(s) × ${categorias.length} categoría(s)`}
           </button>
-          <div className="form-hint" style={{ marginTop: 6 }}>Lee los más vendidos y las búsquedas en tendencia de cada país y de sus subcategorías y, si el radar web está prendido en el perfil, busca en la web productos en alza. Todo se compara con la competencia en ML Argentina y en Detectado queda solo lo que pasa tus reglas. Necesita Mercado Libre conectado.</div>
+          <div className="form-hint" style={{ marginTop: 6 }}>Lee los más vendidos y las búsquedas en tendencia de cada país y de sus subcategorías y, si el radar web está prendido en el perfil, busca en la web productos en alza. También lee tus fuentes web (abajo). Todo se compara con la competencia en ML Argentina y en Detectado queda solo lo que pasa tus reglas. Necesita Mercado Libre conectado.</div>
         </div>
       </div>
+
+      <FuentesWebPanel />
 
       <div className="card">
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between' }}>

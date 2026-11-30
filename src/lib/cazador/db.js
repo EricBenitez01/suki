@@ -247,6 +247,27 @@ export async function marcarAlerta(id, estado = 'leida') {
   ok(await supabase.from('cazador_alertas').update({ estado }).eq('id', id))
 }
 
+// ── fuentes web (scraper) ───────────────────────────────────────────────────
+export async function listarFuentes() {
+  return ok(await supabase.from('cazador_fuentes').select('*').order('created_at', { ascending: false })) || []
+}
+
+export async function guardarFuente(fila) {
+  const { orgId: org, userId } = await orgId()
+  const { id, org_id, created_by, created_at, ...datos } = fila
+  const cambios = { ...datos, updated_at: new Date().toISOString() }
+  if (id) return ok(await supabase.from('cazador_fuentes').update(cambios).eq('id', id).select().single())
+  return ok(await supabase.from('cazador_fuentes').insert({ ...cambios, org_id: org, created_by: userId }).select().single())
+}
+
+export async function borrarFuente(id) {
+  ok(await supabase.from('cazador_fuentes').delete().eq('id', id))
+}
+
+export async function listarHallazgos(limite = 30) {
+  return ok(await supabase.from('cazador_hallazgos').select('id, fuente_id, url, titulo, precio, moneda, metodo, created_at').order('created_at', { ascending: false }).limit(limite)) || []
+}
+
 // ── aprendizaje ─────────────────────────────────────────────────────────────
 export async function listarSeguimiento() {
   return ok(await supabase.from('cazador_seguimiento').select('*, candidato:cazador_candidatos(titulo)').order('mes', { ascending: false }).limit(500)) || []

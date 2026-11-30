@@ -5,6 +5,7 @@ import { HttpError } from '../http.js'
 import {
   PROMPT_VERSION, SCHEMA_EXTRACCION, SISTEMA_EXTRACCION, SCHEMA_EVALUACION, SISTEMA_EVALUACION, SISTEMA_INVESTIGACION,
   consultaInvestigacion, SISTEMA_RADAR, consultaRadar, SCHEMA_RADAR, SISTEMA_RADAR_EXTRACCION, contextoOrg,
+  SCHEMA_RECETA, SISTEMA_RECETA, SCHEMA_REFINADO, SISTEMA_REFINADO,
 } from './prompts.js'
 
 export const MODELO_EXTRACCION = 'claude-haiku-4-5'
@@ -214,5 +215,44 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
     return { ...resultado, _cache: false, _evaluacionId: fila?.id, _costoUsd: costo, _modelo: resp.model || modelo }
   }
 
-  return { extraer, evaluar, investigar, radar }
+  // Scraper: la IA escribe la receta de selectores de un sitio mirando una ficha (una vez por plantilla)
+  async function generarReceta({ orgId, url, html, topeUsd }) {
+    await controlarTope(orgId, topeUsd, 1)
+    const resp = await cliente.messages.create({
+      model: MODELO_EXTRACCION,
+      max_tokens: 1500,
+      system: SISTEMA_RECETA,
+      messages: [{ role: 'user', content: `URL: ${url}\n\nHTML reducido:\n${html}` }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA_RECETA } },
+    })
+    const costo = await registrar(orgId, 'receta', resp, null)
+    const r = primerTexto(resp)
+    if (!r.es_ficha_de_producto) return { receta: null, costoUsd: costo, modelo: resp.model }
+    const campos = Object.fromEntries(Object.entries(r.campos || {}).filter(([, v]) => v?.selector))
+    return { receta: { campos, monedaPorDefecto: r.moneda_por_defecto || null }, costoUsd: costo, modelo: resp.model || MODELO_EXTRACCION }
+  }
+
+  // Scraper: agrupa lo encontrado en ideas de producto del rubro del importador
+  async function refinarHallazgos({ orgId, hallazgos, perfilMd, categorias = [], topeUsd }) {
+    await controlarTope(orgId, topeUsd, 1)
+    const lista = hallazgos.map((h, i) => `${i}. ${h.titulo}${h.marca ? ` (marca: ${h.marca})` : ''}${h.precio ? ` — ${h.moneda || ''} ${h.precio}` : ''} — ${h.url}`).join('\n')
+    const resp = await cliente.messages.create({
+      model: MODELO_EXTRACCION,
+      max_tokens: 4000,
+      system: [
+        { type: 'text', text: SISTEMA_REFINADO },
+        { type: 'text', text: `# Perfil del importador\n${perfilMd || '(sin completar)'}\n\n# Categorías que busca\n${categorias.join(', ') || '(todas)'}`, cache_control: { type: 'ephemeral' } },
+      ],
+      messages: [{ role: 'user', content: `Productos encontrados:\n${lista}` }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA_REFINADO } },
+    })
+    const costo = await registrar(orgId, 'refinamiento', resp, null)
+    const ideas = (primerTexto(resp).ideas || [])
+      .filter(i => i.producto?.trim() && i.busqueda?.trim())
+      .map(i => ({ ...i, indices: [...new Set(i.indices || [])].filter(n => Number.isInteger(n) && n >= 0 && n < hallazgos.length) }))
+      .filter(i => i.indices.length)
+    return { ideas, costoUsd: costo }
+  }
+
+  return { extraer, evaluar, investigar, radar, generarReceta, refinarHallazgos }
 }

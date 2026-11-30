@@ -9,6 +9,7 @@
 //   idea        {idea}                  → busca la idea del radar en el catálogo de ML Argentina
 //   palabra     {site, palabra}         → productos de catálogo para esa palabra
 //   detalle     {site, tipo, id, ...}   → ficha + competencia en MLA + prefiltro
+//   fuente, lista, pagina, refinar      → scraper de fuentes web (ver scraper/procesos.js)
 //   cerrar      {}                      → cierra la corrida y avisa
 import { evaluarReglas } from '../../src/lib/cazador/reglas.js'
 import { estadisticasPrecios } from '../../src/lib/cazador/precios.js'
@@ -18,17 +19,20 @@ import { supuestosEfectivos } from '../../src/lib/cazador/perfil.js'
 import { topeIaEfectivo } from '../../src/lib/cazador/planes.js'
 import { categoriaEnSitio, proximaEjecucion, NOMBRES_CATEGORIAS } from '../../src/lib/cazador/barridos.js'
 import * as ml from './ml.js'
+import { PROCESADORES_WEB, planificarWeb, hostDeJob, TIPOS_WEB } from './scraper/procesos.js'
+import { ErrorDescarga } from './scraper/descarga.js'
 
 export const LIMITES = {
-  palabrasPorCategoria: 8, productosPorPalabra: 2, subcategoriasPorCategoria: 12, detallesPorRun: 300, intentosMax: 3,
+  palabrasPorCategoria: 8, productosPorPalabra: 2, subcategoriasPorCategoria: 12, detallesPorRun: 300, paginasPorRun: 600, intentosMax: 3,
 }
 const SEMANA_MS = 7 * 24 * 3600 * 1000
 
 export { categoriaEnSitio, proximaEjecucion }
 
-export function planificar({ sites, categorias, radar = false }) {
-  // El radar va primero: sus ideas no deben quedarse sin cupo de detalles
+export function planificar({ sites, categorias, radar = false, fuentes = [] }) {
+  // El radar y las fuentes web van primero: sus ideas no deben quedarse sin cupo de detalles
   const jobs = radar ? [{ tipo: 'radar', payload: { categorias } }] : []
+  jobs.push(...planificarWeb(fuentes.map(id => ({ id }))))
   for (const site of sites) {
     for (const cat of categorias) {
       const categoria = categoriaEnSitio(cat, site)
@@ -243,11 +247,12 @@ async function cerrar(ctx, job) {
   return []
 }
 
-const PROCESADORES = { destacados, tendencias, subcategorias, radar, idea, palabra, detalle, cerrar }
+const PROCESADORES = { destacados, tendencias, subcategorias, radar, idea, palabra, detalle, cerrar, ...PROCESADORES_WEB }
+const SIN_CUPO_ML = new Set(['cerrar', 'refinar', ...TIPOS_WEB])
 
 // ── worker ──────────────────────────────────────────────────────────────────
-export function crearWorker({ datos, meli, ia = null, ahora = () => Date.now(), presupuestoMs = 45_000 }) {
-  const ctx = { datos, meli, ia, ahora }
+export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => Date.now(), presupuestoMs = 45_000 }) {
+  const ctx = { datos, meli, ia, web, ahora }
 
   async function programarVencidos() {
     const vencidos = await datos.barridosVencidos(new Date(ahora()).toISOString())
@@ -260,8 +265,11 @@ export function crearWorker({ datos, meli, ia = null, ahora = () => Date.now(), 
 
   async function iniciarRun({ orgId, barrido = null, sites, categorias, modo = 'manual', userId = null, tc = null }) {
     // El radar web se prende o apaga en el perfil (por defecto, prendido); sin IA configurada no se planifica
-    const radarWeb = !!ia && supuestosEfectivos(await datos.perfil(orgId)).radarWeb !== false
-    const params = { sites: sites || barrido?.sites, categorias: categorias || barrido?.categorias, tc, radar: radarWeb }
+    const supuestos = supuestosEfectivos(await datos.perfil(orgId))
+    const radarWeb = !!ia && supuestos.radarWeb !== false
+    // Scraper: las fuentes web activas de la org (con los términos revisados); se apaga en el perfil
+    const fuentes = web && supuestos.scraperWeb !== false ? (await datos.fuentesActivas(orgId)).map(f => f.id) : []
+    const params = { sites: sites || barrido?.sites, categorias: categorias || barrido?.categorias, tc, radar: radarWeb, fuentes }
     if (!params.sites?.length || !params.categorias?.length) throw new Error('Elegí al menos un país y una categoría')
     const run = await datos.crearRun(orgId, { barrido_id: barrido?.id ?? null, modo, estado: 'corriendo', parametros: params, inicio: new Date(ahora()).toISOString(), created_by: userId })
     const jobs = planificar(params)
@@ -271,23 +279,44 @@ export function crearWorker({ datos, meli, ia = null, ahora = () => Date.now(), 
 
   async function procesar(job) {
     // Límite de velocidad por org para la API de ML (≈1 request/s sostenido, ráfagas de 10)
-    if (job.tipo !== 'cerrar' && !(await datos.consumirCupo(`ml:${job.org_id}`, 10, 1))) {
+    if (!SIN_CUPO_ML.has(job.tipo) && !(await datos.consumirCupo(`ml:${job.org_id}`, 10, 1))) {
       await datos.reprogramar(job.id, ahora() + 5_000, { devolverIntento: true })
       return 'demorado'
     }
+    // Sitios web: como mucho una página cada 2 segundos por sitio (o lo que pida su Crawl-delay)
+    if (TIPOS_WEB.includes(job.tipo) && web) {
+      const host = await hostDeJob(ctx, job).catch(() => null)
+      const demora = job.payload?.url ? (await web.permitido(job.payload.url).catch(() => null))?.demoraSeg : null
+      const porSegundo = 1 / Math.min(Math.max(2, Number(demora) || 0), 60)
+      if (host && !(await datos.consumirCupo(`web:${host}`, 1, porSegundo))) {
+        await datos.reprogramar(job.id, ahora() + Math.ceil(1000 / porSegundo), { devolverIntento: true })
+        return 'demorado'
+      }
+    }
     try {
+      if (TIPOS_WEB.includes(job.tipo) && !web) throw Object.assign(new Error('El scraper no está disponible en este servidor'), { status: 403 })
       const nuevos = await PROCESADORES[job.tipo](ctx, job)
       if (nuevos?.length) {
-        // tope de detalles por corrida para no barrer de más
-        const detallesActuales = job.tipo === 'detalle' ? 0 : await datos.contarJobs(job.run_id, 'detalle')
-        const permitidos = nuevos.filter(n => n.tipo !== 'detalle').concat(
-          nuevos.filter(n => n.tipo === 'detalle').slice(0, Math.max(LIMITES.detallesPorRun - detallesActuales, 0)))
+        // topes por corrida para no barrer de más
+        const conTope = async (tipo, max) => {
+          const deTipo = nuevos.filter(n => n.tipo === tipo)
+          if (!deTipo.length) return []
+          const actuales = job.tipo === tipo ? 0 : await datos.contarJobs(job.run_id, tipo)
+          return deTipo.slice(0, Math.max(max - actuales, 0))
+        }
+        const permitidos = [
+          ...nuevos.filter(n => n.tipo !== 'detalle' && n.tipo !== 'pagina'),
+          ...await conTope('detalle', LIMITES.detallesPorRun),
+          ...await conTope('pagina', LIMITES.paginasPorRun),
+        ]
         await datos.encolar(job.org_id, job.run_id, permitidos, ahora())
       }
       await datos.completar(job.id)
       return 'ok'
     } catch (err) {
-      if (job.intentos >= LIMITES.intentosMax || err.status === 403 || err.status === 404) {
+      // Un sitio que bloquea, robots.txt que no deja o una URL inválida no se reintentan (sí los errores de red y 5xx)
+      const webSinReintento = err instanceof ErrorDescarga && !(err.motivo === 'red' || (err.motivo === 'http' && err.status >= 500))
+      if (job.intentos >= LIMITES.intentosMax || err.status === 403 || err.status === 404 || webSinReintento) {
         await datos.fallar(job, err.message)
         return 'error'
       }

@@ -9,6 +9,7 @@ import { datosCazador, clienteUsuario, datosIA } from '../cazador/datos.js'
 import { crearIA } from '../cazador/ia.js'
 import { crearWorker } from '../cazador/barrido.js'
 import { datosWorker } from '../cazador/datos-worker.js'
+import { crearDescargador } from '../cazador/scraper/descarga.js'
 import { parsearLink } from '../cazador/links.js'
 import { filaCotizacion, cambiosCandidato } from '../cazador/extraccion.js'
 import * as ml from '../cazador/ml.js'
@@ -32,6 +33,8 @@ function depsPorDefecto(deps) {
         meli: crearMeli({ repo: repoConexiones(db) }),
         // Radar web de los barridos: solo si hay clave de Anthropic
         ia: process.env.ANTHROPIC_API_KEY ? crearIA({ cliente: new Anthropic(), datos: datosIA(db) }) : null,
+        // Scraper de fuentes web (robots.txt, un pedido cada 2 s por sitio, sin hosts privados ni ML)
+        web: crearDescargador(),
       })
     },
     secretoCron: process.env.CAZADOR_CRON_SECRET,

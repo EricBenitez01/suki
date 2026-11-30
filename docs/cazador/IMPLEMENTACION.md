@@ -61,6 +61,7 @@ Complementa a [PLAN.md](PLAN.md). Describe lo que está construido, cómo se con
 - Argentina como fuente: para un producto de catálogo de MLA se mide la competencia del mismo producto (`/products/{id}/items`), y su precio no cuenta como precio de origen.
 - Radar web (se apaga en el perfil, requiere `ANTHROPIC_API_KEY`): `claude-sonnet-5` hace hasta 5 búsquedas web (Mercado Libre bloqueado) y `claude-haiku-4-5` convierte el resultado en hasta 12 ideas con sus fuentes. Cada idea se busca en el catálogo de MLA: si está, se analiza con su competencia; si no, entra como idea a revisar (`ref_origen = web:<slug>`, sin repetir entre semanas). Unos US$0,15 por corrida.
 - Cada candidato muestra en "Mercado" por qué apareció: puesto en los más vendidos, búsqueda en tendencia o el motivo del radar con sus links.
+- Fuentes web (se apaga en el perfil): scraper propio de tiendas y proveedores que carga la org. Lee datos estructurados o una receta de selectores sin IA; Claude Haiku 4.5 solo escribe la receta de cada sitio y agrupa lo encontrado en ideas, que siguen el camino del radar. Respeta robots.txt, una página cada 2 s por sitio. Ver [SCRAPER.md](SCRAPER.md).
 - Botón "Enviar al Cazador": marcador del navegador que abre la app con la página del proveedor en el fragmento de la URL (`#…`, no viaja a ningún servidor) y la carga de cotización ya completa. Ver `src/lib/cazador/marcador.js`.
 
 ## Tests

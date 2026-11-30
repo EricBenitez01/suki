@@ -97,7 +97,11 @@ function Perfil() {
             <label style={{ fontSize: 13, display: 'block', marginTop: 8 }}>
               <input type="checkbox" checked={s.radarWeb !== false} onChange={e => set('radarWeb', e.target.checked)} /> Radar web en cada barrido
             </label>
-            <div className="form-hint">Busca en la web productos en alza en tus categorías y los valida con la competencia en ML Argentina. Unos US$0,15 por barrido.</div></div>
+            <div className="form-hint">Busca en la web productos en alza en tus categorías y los valida con la competencia en ML Argentina. Unos US$0,15 por barrido.</div>
+            <label style={{ fontSize: 13, display: 'block', marginTop: 8 }}>
+              <input type="checkbox" checked={s.scraperWeb !== false} onChange={e => set('scraperWeb', e.target.checked)} /> Leer las fuentes web en cada barrido
+            </label>
+            <div className="form-hint">Recorre las tiendas y proveedores que cargaste en Barridos → Fuentes web. La lectura no usa IA; la IA solo arma la receta de cada sitio y agrupa lo encontrado (centavos por barrido).</div></div>
           <div className="form-group"><label className="form-label">Tope mensual de IA (US$)</label>
             <input className="form-input mono" type="number" value={s.topeIaUsd ?? ''} onChange={e => set('topeIaUsd', num(e.target.value))} />
             {gasto && <div className="form-hint">Este mes: US${gasto.gastoMesUsd.toFixed(2)} de US${gasto.topeUsd}{gasto.plan ? ` (tope del plan ${NOMBRES_PLAN[gasto.plan] || gasto.plan}: US$${gasto.limites?.topeIaUsd ?? '—'})` : ''}</div>}

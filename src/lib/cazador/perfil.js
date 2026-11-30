@@ -13,6 +13,7 @@ export const SUPUESTOS_POR_DEFECTO = {
   topeIaUsd: 20,                  // tope mensual de gasto en IA
   modeloEvaluacion: 'claude-opus-5',
   buscarEnWeb: true,              // investigación web antes de evaluar (regulación, reseñas, tendencias; nunca ML)
+  scraperWeb: true,               // en cada barrido, leer las fuentes web cargadas (ver Barridos → Fuentes web)
   radarWeb: true,                 // en cada barrido, buscar en la web productos en alza (nunca ML) y validarlos con la API de ML
   percentilPrecio: 50,
   umbralesDemanda: { alta: 5000, media: 1000, baja: 100 },

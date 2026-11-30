@@ -151,3 +151,41 @@ No agregues productos que no estén en la investigación. Máximo 12 ideas.`
 export function contextoOrg({ perfilMd, reglas }) {
   return `# Perfil del importador\n${perfilMd || '(sin completar)'}\n\n# Reglas vigentes\n${JSON.stringify(reglas, null, 2)}`
 }
+
+// ──────────────────────────────────────────────────────────────
+// Scraper: recetas de extracción y refinamiento de hallazgos (modelo chico)
+// ──────────────────────────────────────────────────────────────
+const CAMPO = obj({ selector: { type: 'string' }, atributo: nulo('string') })
+export const SCHEMA_RECETA = obj({
+  es_ficha_de_producto: { type: 'boolean' },
+  campos: obj({ titulo: CAMPO, precio: CAMPO, moneda: { anyOf: [CAMPO, { type: 'null' }] }, imagen: { anyOf: [CAMPO, { type: 'null' }] }, marca: { anyOf: [CAMPO, { type: 'null' }] } }),
+  moneda_por_defecto: nulo('string'),
+})
+
+export const SISTEMA_RECETA = `Escribís recetas de extracción para fichas de producto de tiendas online.
+Te paso la URL y el HTML reducido de UNA ficha. Devolvé selectores CSS (sintaxis de cheerio/jQuery) que sirvan para TODAS las fichas del mismo sitio:
+- Preferí selectores estables: itemprop, id, data-*, clases semánticas ("product-title", "price"). Evitá posiciones (:nth-child) y clases generadas al azar.
+- titulo: el nombre del producto (normalmente el h1). precio: el precio de venta actual (no el tachado ni el de cuotas).
+- atributo: null para leer el texto; "content", "src", "href" o "data-*" si el valor está en un atributo.
+- moneda: selector solo si la moneda está en otro elemento; si va junto al precio, null. moneda_por_defecto: código ISO (USD, CNY, ARS…) si se deduce del sitio; si no, null.
+- Si la página no es la ficha de un solo producto (listado, portada, error), es_ficha_de_producto = false.
+No inventes selectores que no estén en el HTML.`
+
+export const SCHEMA_REFINADO = obj({
+  ideas: lista(obj({
+    producto: { type: 'string' },
+    busqueda: { type: 'string' },
+    por_que: { type: 'string' },
+    indices: lista({ type: 'integer' }),
+    relevante: { type: 'boolean' },
+  })),
+})
+
+export const SISTEMA_REFINADO = `Ordenás productos encontrados en tiendas y proveedores online para un importador que vende en Mercado Libre Argentina.
+Te paso su perfil (rubros y criterios) y una lista numerada de productos con título, precio y link.
+- Agrupá en una sola idea los productos que son lo mismo (mismo tipo de producto, aunque cambie la marca o el color).
+- producto: nombre genérico y claro en español. busqueda: 2 a 5 palabras con las que un comprador argentino lo buscaría en Mercado Libre.
+- por_que: una oración con lo que lo hace interesante (precio, novedad, nicho), basada solo en los datos que te paso.
+- indices: los números de la lista que forman la idea.
+- relevante: false si no encaja con los rubros del perfil, si es una marca registrada que no se puede importar como genérico, o si no es un producto físico.
+No inventes productos que no estén en la lista.`
