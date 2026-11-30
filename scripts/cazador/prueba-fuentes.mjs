@@ -53,7 +53,7 @@ while (Date.now() - inicio < MAX_MINUTOS * 60_000) {
 const [{ data: corrida }, { data: hallazgos }, { data: candidatos }, { data: recetas }] = await Promise.all([
   db.from('cazador_barrido_runs').select('estado, nuevos, descartados, requests, errores').eq('id', run.id).single(),
   db.from('cazador_hallazgos').select('titulo, precio, moneda, metodo, refinado').eq('run_id', run.id).order('id'),
-  db.from('cazador_candidatos').select('titulo, etapa, analisis').eq('barrido_run_id', run.id),
+  db.from('cazador_candidatos').select('titulo, etapa, url_origen, analisis').eq('barrido_run_id', run.id),
   db.from('cazador_recetas').select('plantilla, estado, version, aciertos, fallas').eq('org_id', orgId),
 ])
 console.log('\nCorrida:', JSON.stringify(corrida))
@@ -61,5 +61,7 @@ console.log(`\nFichas leídas (${hallazgos.length}):`)
 console.table(hallazgos)
 console.log('Recetas:'); console.table(recetas)
 console.log(`Candidatos en el tablero (${candidatos.length}):`)
-console.table(candidatos.map(c => ({ titulo: c.titulo, etapa: c.etapa, por_que: c.analisis?.radar?.por_que, fuentes: c.analisis?.radar?.fuentes?.length, precio_usd: c.analisis?.radar?.precio_usd })))
+console.table(candidatos.map(c => ({ titulo: c.titulo, etapa: c.etapa, link: c.url_origen, por_que: c.analisis?.radar?.por_que, fuentes: c.analisis?.radar?.fuentes?.length, precio_usd: c.analisis?.radar?.precio_usd })))
+const sinLink = candidatos.filter(c => !c.url_origen)
+if (sinLink.length) console.log(`ATENCIÓN: ${sinLink.length} candidatos sin link de origen`)
 console.log(`\nGasto de IA de esta prueba: US$${gastoPrueba.toFixed(4)}`)

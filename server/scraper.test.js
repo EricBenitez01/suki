@@ -222,6 +222,7 @@ function datosMemoria({ fuentes }) {
       if (previa) Object.assign(previa, f); else db.recetas.push({ id: seq++, org_id, ...f })
     },
     hallazgoPorHash: async (org, h) => db.hallazgos.find(x => x.org_id === org && x.url_hash === h) || null,
+    hashesConocidos: async (org, hs) => new Set(db.hallazgos.filter(x => x.org_id === org && hs.includes(x.url_hash)).map(x => x.url_hash)),
     guardarHallazgo: async (org_id, f) => {
       if (db.hallazgos.some(x => x.org_id === org_id && x.url_hash === f.url_hash)) return null
       const h = { id: seq++, org_id, refinado: false, ...f }; db.hallazgos.push(h); return h
@@ -331,6 +332,25 @@ describe('barrido con fuentes web', () => {
     const datos = datosMemoria({ fuentes: [] })
     const worker = crearWorker({ datos, meli: meliVacio(), web: crearDescargador({ fetch: fetchSimulado(), resolver: PUBLICA }), ahora: () => datos.reloj.ahora })
     await expect(worker.iniciarRun({ orgId: 'org', categorias: ['MLA1648'], soloFuentes: true })).rejects.toThrow(/fuentes web/)
+  })
+
+  test('la corrida siguiente no gasta el tope en fichas ya leídas: llega a productos nuevos', async () => {
+    const fuentes = [{ id: 7, activo: true, acepto_terminos: true, urls_inicio: ['https://tienda.example/coleccion'], usar_sitemap: false, max_paginas: 2 }]
+    const datos = datosMemoria({ fuentes })
+    const fetch = fetchSimulado()
+    const worker = crearWorker({ datos, meli: meliVacio(), ia: { ...iaSimulada(), radar: async () => ({ ideas: [] }) }, web: crearDescargador({ fetch, resolver: PUBLICA }), ahora: () => datos.reloj.ahora })
+    await worker.iniciarRun({ orgId: 'org', categorias: ['MLA1648'], soloFuentes: true })
+    await correrHastaVaciar(worker, datos)
+    const primera = datos.db.hallazgos.map(h => h.url)
+    expect(primera).toHaveLength(2)
+    await worker.iniciarRun({ orgId: 'org', categorias: ['MLA1648'], soloFuentes: true })
+    await correrHastaVaciar(worker, datos)
+    const segunda = datos.db.hallazgos.map(h => h.url).filter(u => !primera.includes(u))
+    // antes los dos ya leídos ocupaban el tope y no se pasaba a la página 2
+    expect(segunda).toEqual(['https://tienda.example/products/cable-usb-c'])
+    // las fichas de la primera corrida no se volvieron a pedir
+    for (const u of primera) expect(fetch.mock.calls.filter(c => c[0] === u)).toHaveLength(1)
+    expect(datos.db.runs[1].requests.repetidos).toBe(2)
   })
 
   test('una sola pasada del cron lee varias páginas del mismo sitio, de a una cada 2 s', async () => {

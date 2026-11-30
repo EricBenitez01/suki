@@ -114,7 +114,11 @@ async function lista(ctx, job) {
   }
   const ya = await ctx.datos.contarPaginas(job.run_id, f.id)
   const restantes = Math.max(tope - ya, 0)
-  const links = (await soloPermitidas(ctx, candidatos.slice(0, LIMITES_WEB.linksPorLista * 2)))
+  // Las fichas ya leídas en corridas anteriores no gastan el tope: así cada corrida llega a productos nuevos
+  const conocidos = ctx.datos.hashesConocidos ? await ctx.datos.hashesConocidos(job.org_id, candidatos.map(hashUrl)) : new Set()
+  const nuevos = candidatos.filter(u => !conocidos.has(hashUrl(u)))
+  if (conocidos.size) await ctx.datos.sumarRun(job.run_id, { repetidos: candidatos.length - nuevos.length })
+  const links = (await soloPermitidas(ctx, nuevos.slice(0, LIMITES_WEB.linksPorLista * 2)))
     .slice(0, Math.min(restantes, LIMITES_WEB.linksPorLista))
   const jobs = links.map(u => ({ tipo: 'pagina', payload: { fuente_id: f.id, url: u } }))
   const siguiente = paginaSiguiente($, doc.url)

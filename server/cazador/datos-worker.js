@@ -90,6 +90,10 @@ export function datosWorker(db) {
     guardarReceta: async (orgId, fila) => ok(await t('cazador_recetas')
       .upsert({ ...fila, org_id: orgId, updated_at: new Date().toISOString() }, { onConflict: 'org_id,plantilla' })),
     hallazgoPorHash: async (orgId, hash) => ok(await t('cazador_hallazgos').select('id').eq('org_id', orgId).eq('url_hash', hash).maybeSingle()),
+    // De una lista de hashes, los que ya se leyeron alguna vez (para no gastar el tope de páginas en ellos)
+    hashesConocidos: async (orgId, hashes) => hashes.length
+      ? new Set((ok(await t('cazador_hallazgos').select('url_hash').eq('org_id', orgId).in('url_hash', hashes)) || []).map(h => h.url_hash))
+      : new Set(),
     // Devuelve null si la misma URL ya estaba (índice único por org y URL)
     guardarHallazgo: async (orgId, fila) => {
       const { data, error } = await t('cazador_hallazgos').insert({ ...fila, org_id: orgId }).select('id').single()
