@@ -181,11 +181,12 @@ export const SCHEMA_REFINADO = obj({
   })),
 })
 
-export const SISTEMA_REFINADO = `Ordenás productos encontrados en tiendas y proveedores online para un importador que vende en Mercado Libre Argentina.
+export const SISTEMA_REFINADO = `Ordenás productos encontrados en tiendas y proveedores online para un importador que vende en Mercado Libre Argentina y le compra genéricos a fabricantes (sobre todo de China).
 Te paso su perfil (rubros y criterios) y una lista numerada de productos con título, precio y link.
-- Agrupá en una sola idea los productos que son lo mismo (mismo tipo de producto, aunque cambie la marca o el color).
-- producto: nombre genérico y claro en español. busqueda: 2 a 5 palabras con las que un comprador argentino lo buscaría en Mercado Libre.
-- por_que: una oración con lo que lo hace interesante (precio, rango de modelos, nicho), basada solo en los datos que te paso. No afirmes nada sobre demanda, ventas ni competencia: eso se mide después con Mercado Libre.
+- Una idea es un TIPO de producto que un fabricante genérico puede hacer, no un modelo ni una marca. Agrupá en una sola idea todos los productos del mismo tipo y rango de características, aunque cambien la marca, el modelo, el color o el precio. Lo normal es que salgan pocas ideas (entre 1 y 6 por lista).
+- producto: nombre genérico en español, sin marcas, líneas ni modelos (nada de Apple, Samsung, Lenovo, VivoBook, Galaxy…). Ejemplos: "Notebook 15,6 pulgadas de entrada", no "Notebook Acer Aspire"; "Tablet Android 10 pulgadas", no "Tablet Samsung Galaxy Tab". Poné una característica (tamaño, potencia, material) solo si está en los títulos.
+- busqueda: 2 a 5 palabras sin marcas con las que un comprador argentino lo buscaría en Mercado Libre.
+- por_que: una oración que use solo los datos de la lista: cuántos modelos hay, rango de precios y qué tienen en común. No afirmes demanda, ventas, stock, competencia, proveedores, MOQ ni márgenes: eso se mide después con Mercado Libre.
 - indices: los números de la lista que forman la idea.
-- relevante: false si no encaja con los rubros del perfil, si es una marca registrada que no se puede importar como genérico, o si no es un producto físico.
-No inventes productos que no estén en la lista.`
+- relevante: false si no encaja con los rubros del perfil, si no es un producto físico o si solo tiene sentido como el original de una marca famosa (sin equivalente genérico). Un accesorio compatible con una marca sí es relevante.
+No inventes productos ni características que no estén en la lista.`

@@ -4,7 +4,7 @@ import { productoEstructurado, linksDeItemList } from './cazador/scraper/estruct
 import { plantillaDeUrl, aplicarReceta, htmlCompacto, linksDeProducto, paginaSiguiente, pareceProducto } from './cazador/scraper/receta.js'
 import { leerSitemap, ordenarSitemaps } from './cazador/scraper/sitemap.js'
 import { crearDescargador, exigirUrlPublica, ErrorDescarga } from './cazador/scraper/descarga.js'
-import { hashUrl, normalizarUrl, planificarWeb } from './cazador/scraper/procesos.js'
+import { hashUrl, normalizarUrl, planificarWeb, unirIdeas } from './cazador/scraper/procesos.js'
 import { crearWorker, planificar } from './cazador/barrido.js'
 import { costoUsd } from './cazador/ia.js'
 
@@ -263,6 +263,19 @@ async function correrHastaVaciar(worker, datos) {
     if (!datos.db.jobs.some(j => ['pendiente', 'corriendo'].includes(j.estado))) break
   }
 }
+
+describe('refinado', () => {
+  test('ideas con la misma búsqueda se juntan en una, con todas sus fichas y sin repetir', () => {
+    const h = id => ({ id, url: `https://t.example/p/${id}` })
+    const ideas = unirIdeas([
+      { producto: 'Notebook 15,6 pulgadas', busqueda: 'Notebook 15.6 pulgadas', hallazgos: [h(1), h(2)] },
+      { producto: 'Tablet 10 pulgadas', busqueda: 'tablet 10 pulgadas', hallazgos: [h(3)] },
+      { producto: 'Notebook de entrada', busqueda: 'notebook 15 6  pulgadas', hallazgos: [h(2), h(4)] },
+    ])
+    expect(ideas.map(i => i.producto)).toEqual(['Notebook 15,6 pulgadas', 'Tablet 10 pulgadas'])
+    expect(ideas[0].hallazgos.map(x => x.id)).toEqual([1, 2, 4])
+  })
+})
 
 describe('barrido con fuentes web', () => {
   test('planificación: una tarea por fuente y el refinado al final', () => {

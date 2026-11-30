@@ -193,6 +193,19 @@ async function pagina(ctx, job) {
   return []
 }
 
+// Ideas con la misma búsqueda (aunque vengan de lotes distintos) son la misma idea: se juntan sus fichas
+const claveBusqueda = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+export function unirIdeas(ideas) {
+  const porClave = new Map()
+  for (const i of ideas) {
+    const k = claveBusqueda(i.busqueda)
+    const previa = porClave.get(k)
+    if (!previa) { porClave.set(k, { ...i, hallazgos: [...i.hallazgos] }); continue }
+    for (const h of i.hallazgos) if (!previa.hallazgos.some(x => x.id === h.id)) previa.hallazgos.push(h)
+  }
+  return [...porClave.values()]
+}
+
 // Solo hay precio de referencia en dólares si la tienda publica en dólares
 const precioUsd = hs => hs.map(h => (h.moneda === 'USD' ? Number(h.precio) : null)).filter(n => n > 0).sort((a, b) => a - b)[0] ?? null
 
@@ -219,7 +232,7 @@ async function refinar(ctx, job) {
     }))
   }
   await ctx.datos.marcarRefinados(org, hallazgos.map(h => h.id))
-  return ideas.map(i => ({
+  return unirIdeas(ideas).map(i => ({
     tipo: 'idea',
     payload: {
       idea: {
