@@ -56,6 +56,8 @@ export default function BarridosPanel({ onAbrirTablero }) {
   const [corriendo, setCorriendo] = useState(false)
   const [nuevo, setNuevo] = useState(null)
   const [mlConectado, setMlConectado] = useState(null)
+  const [busqueda, setBusqueda] = useState('')
+  const [sitesBusqueda, setSitesBusqueda] = useState(['MLB', 'MLM'])
 
   const recargar = () => Promise.all([listarAlertas(), listarBarridos(), listarRuns()])
     .then(([a, b, r]) => { setAlertas(a); setBarridos(b); setRuns(r) })
@@ -74,6 +76,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
       const r = await apiCazador('barrido-correr', cuerpo)
       showToast(r.aviso, 'success')
       recargar()
+      return true
     } catch (err) { showToast(err.message, 'error') } finally { setCorriendo(false) }
   }
 
@@ -97,6 +100,30 @@ export default function BarridosPanel({ onAbrirTablero }) {
           Mientras tanto podés leer solo tus fuentes web: las ideas entran con el link de cada ficha, sin comparar con ML.
         </div>
       )}
+
+      <div className="card">
+        <div className="card-header">Buscar un producto en otros mercados</div>
+        <div className="card-body">
+          <form onSubmit={e => { e.preventDefault(); correr({ sites: sitesBusqueda, busqueda }).then(ok => ok && setBusqueda('')) }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="cz-busqueda">Producto o rubro</label>
+              <input id="cz-busqueda" className="form-input" maxLength={80} value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="freidora de aire, soporte de celular para auto, lámpara LED…" />
+            </div>
+            <div className="form-group"><label className="form-label">Dónde buscar</label>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+                {SITIOS.map(s => <label key={s.id}><input type="checkbox" checked={sitesBusqueda.includes(s.id)} onChange={() => setSitesBusqueda(sitesBusqueda.includes(s.id) ? sitesBusqueda.filter(x => x !== s.id) : [...sitesBusqueda, s.id])} /> {s.nombre}</label>)}
+              </div></div>
+            <button type="submit" className="btn-sm primary" disabled={corriendo || mlConectado === false || busqueda.trim().length < 3 || !sitesBusqueda.length}>
+              {corriendo ? 'Encolando…' : `Buscar en ${sitesBusqueda.length} mercado(s)`}
+            </button>
+          </form>
+          <div className="form-hint" style={{ marginTop: 6 }}>
+            {mlConectado === false
+              ? 'Necesita Mercado Libre conectado: la búsqueda usa el catálogo oficial de cada país.'
+              : 'Busca en el catálogo de Mercado Libre de cada país (en portugués para Brasil) y trae hasta 10 productos por país, con el link de cada publicación y su competencia en ML Argentina.'}
+          </div>
+        </div>
+      </div>
 
       <div className="card">
         <div className="card-header">Correr un barrido ahora</div>

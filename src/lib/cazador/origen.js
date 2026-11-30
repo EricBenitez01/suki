@@ -1,7 +1,7 @@
 // De dónde salió cada candidato. El análisis del motor se recalcula seguido; los datos de origen
 // (radar o fuentes web, prefiltro del barrido, producto de ML) no, y no se pueden perder al guardarlo.
 
-export const CLAVES_ORIGEN = ['radar', 'prefiltro', 'productoMla']
+export const CLAVES_ORIGEN = ['radar', 'prefiltro', 'productoMla', 'busqueda']
 
 export function conOrigen(analisisNuevo, analisisGuardado) {
   const origen = Object.fromEntries(CLAVES_ORIGEN.filter(k => analisisGuardado?.[k] != null).map(k => [k, analisisGuardado[k]]))

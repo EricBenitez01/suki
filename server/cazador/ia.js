@@ -5,7 +5,7 @@ import { HttpError } from '../http.js'
 import {
   PROMPT_VERSION, SCHEMA_EXTRACCION, SISTEMA_EXTRACCION, SCHEMA_EVALUACION, SISTEMA_EVALUACION, SISTEMA_INVESTIGACION,
   consultaInvestigacion, SISTEMA_RADAR, consultaRadar, SCHEMA_RADAR, SISTEMA_RADAR_EXTRACCION, contextoOrg,
-  SCHEMA_RECETA, SISTEMA_RECETA, SCHEMA_REFINADO, SISTEMA_REFINADO,
+  SCHEMA_RECETA, SISTEMA_RECETA, SCHEMA_REFINADO, SISTEMA_REFINADO, SCHEMA_TRADUCCION, SISTEMA_TRADUCCION,
 } from './prompts.js'
 
 export const MODELO_EXTRACCION = 'claude-haiku-4-5'
@@ -239,6 +239,24 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
     return { receta: { campos, monedaPorDefecto: r.moneda_por_defecto || null }, costoUsd: costo, modelo: resp.model || MODELO_EXTRACCION }
   }
 
+  // Búsqueda en otros mercados: el mismo producto con las palabras de cada país (portugués para Brasil)
+  async function traducirBusqueda({ orgId, texto, sites, topeUsd }) {
+    await controlarTope(orgId, topeUsd, 1)
+    const resp = await cliente.messages.create({
+      model: MODELO_EXTRACCION,
+      max_tokens: 300,
+      system: SISTEMA_TRADUCCION,
+      messages: [{ role: 'user', content: `Búsqueda: ${texto}
+Sitios: ${sites.join(', ')}` }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA_TRADUCCION } },
+    })
+    const costo = await registrar(orgId, 'refinamiento', resp, null)
+    const terminos = Object.fromEntries((primerTexto(resp).terminos || [])
+      .filter(t => sites.includes(t.site) && t.q?.trim())
+      .map(t => [t.site, t.q.trim().slice(0, 80)]))
+    return { terminos, costoUsd: costo }
+  }
+
   // Scraper: agrupa lo encontrado en ideas de producto del rubro del importador
   async function refinarHallazgos({ orgId, hallazgos, perfilMd, categorias = [], topeUsd }) {
     await controlarTope(orgId, topeUsd, 1)
@@ -261,5 +279,5 @@ export function crearIA({ cliente, datos, ahora = () => new Date() }) {
     return { ideas, costoUsd: costo }
   }
 
-  return { extraer, evaluar, investigar, radar, generarReceta, refinarHallazgos }
+  return { extraer, evaluar, investigar, radar, generarReceta, refinarHallazgos, traducirBusqueda }
 }

@@ -176,6 +176,7 @@ export function textoSenal(o) {
   if (o.tipo === 'posicion') return `Puesto ${o.posicion} entre los más vendidos de ${nombreSitio(o.site_id)}`
   if (o.fuente === 'web' && o.metricas?.origen === 'scraper') return `Fuente web: ${o.metricas?.por_que || 'producto encontrado en una tienda'}`
   if (o.fuente === 'web') return `Radar web: ${o.metricas?.por_que || 'producto en alza'}`
+  if (o.metricas?.busqueda) return `Lo buscaste en ${nombreSitio(o.site_id)}: "${o.metricas.busqueda}"${o.metricas.palabra && o.metricas.palabra !== o.metricas.busqueda ? ` (se buscó "${o.metricas.palabra}")` : ''}`
   return `Búsqueda en tendencia en ${nombreSitio(o.site_id)}: "${o.metricas?.palabra}"`
 }
 

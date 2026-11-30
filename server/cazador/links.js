@@ -6,6 +6,13 @@ const SITIOS_ML = {
   'mercadolibre.com.uy': 'MLU', 'mercadolibre.cl': 'MLC', 'mercadolibre.com.co': 'MCO', 'mercadolibre.com.pe': 'MPE',
 }
 
+// Página pública de un producto de catálogo, para cuando la API no trae el permalink
+export function urlDeProductoML(id) {
+  const site = String(id || '').slice(0, 3)
+  const dominio = Object.keys(SITIOS_ML).find(d => SITIOS_ML[d] === site)
+  return dominio ? `https://www.${dominio}/p/${id}` : null
+}
+
 function sitioML(host) {
   const h = host.replace(/^www\./, '')
   for (const [dominio, site] of Object.entries(SITIOS_ML)) if (h === dominio || h.endsWith(`.${dominio}`)) return site

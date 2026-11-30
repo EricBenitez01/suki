@@ -19,11 +19,12 @@ import { supuestosEfectivos } from '../../src/lib/cazador/perfil.js'
 import { topeIaEfectivo } from '../../src/lib/cazador/planes.js'
 import { categoriaEnSitio, proximaEjecucion, NOMBRES_CATEGORIAS } from '../../src/lib/cazador/barridos.js'
 import * as ml from './ml.js'
+import { urlDeProductoML } from './links.js'
 import { PROCESADORES_WEB, planificarWeb, hostDeJob, TIPOS_WEB } from './scraper/procesos.js'
 import { ErrorDescarga } from './scraper/descarga.js'
 
 export const LIMITES = {
-  palabrasPorCategoria: 8, productosPorPalabra: 2, subcategoriasPorCategoria: 12, detallesPorRun: 300, paginasPorRun: 600, intentosMax: 3,
+  palabrasPorCategoria: 8, productosPorPalabra: 2, productosPorBusqueda: 10, subcategoriasPorCategoria: 12, detallesPorRun: 300, paginasPorRun: 600, intentosMax: 3,
 }
 const SEMANA_MS = 7 * 24 * 3600 * 1000
 const ESPERA_MS = 2_000
@@ -31,7 +32,10 @@ const ESPERAS_POR_TICK = 30
 
 export { categoriaEnSitio, proximaEjecucion }
 
-export function planificar({ sites, categorias, radar = false, fuentes = [] }) {
+export function planificar({ sites, categorias, radar = false, fuentes = [], busqueda = null, terminos = {} }) {
+  // Búsqueda de un producto en otros mercados: el catálogo de cada país con lo que escribió el usuario
+  // (en el idioma de cada sitio, si se pudo traducir)
+  if (busqueda) return sites.map(site => ({ tipo: 'palabra', payload: { site, palabra: terminos[site] || busqueda, busqueda, limite: LIMITES.productosPorBusqueda } }))
   // El radar y las fuentes web van primero: sus ideas no deben quedarse sin cupo de detalles
   const jobs = radar ? [{ tipo: 'radar', payload: { categorias } }] : []
   jobs.push(...planificarWeb(fuentes.map(id => ({ id }))))
@@ -71,9 +75,12 @@ async function tendencias(ctx, job) {
 }
 
 async function palabra(ctx, job) {
-  const { site, categoria, palabra: q } = job.payload
-  const data = await ml.get(ctx.meli, job.org_id, `/products/search?status=active&site_id=${site}&q=${encodeURIComponent(q)}&limit=${LIMITES.productosPorPalabra}`)
-  return (data?.results || []).map(p => ({ tipo: 'detalle', payload: { site, categoria, tipo: 'PRODUCT', id: p.id, palabra: q, fuente: 'ml_trends' } }))
+  const { site, categoria, palabra: q, busqueda, limite } = job.payload
+  const data = await ml.get(ctx.meli, job.org_id, `/products/search?status=active&site_id=${site}&q=${encodeURIComponent(q)}&limit=${limite || LIMITES.productosPorPalabra}`)
+  return (data?.results || []).map(p => ({
+    tipo: 'detalle',
+    payload: { site, categoria, tipo: 'PRODUCT', id: p.id, palabra: q, fuente: busqueda ? 'ml_products' : 'ml_trends', ...(busqueda && { busqueda }) },
+  }))
 }
 
 // Las subcategorías tienen sus propios más vendidos y tendencias: ahí está la mayor parte de las señales
@@ -158,7 +165,7 @@ async function fichaDeOrigen(ctx, orgId, { tipo, id }) {
       atributos: Object.fromEntries((p.attributes || []).filter(a => a.value_name).slice(0, 40).map(a => [a.id, a.value_name])),
       ref_origen: p.id, site_origen: p.site_id || id.slice(0, 3), domain_id: p.domain_id || null,
     },
-    url: p.permalink || null,
+    url: p.permalink || urlDeProductoML(p.id),
     observaciones: precio != null ? [{ fuente: 'ml_products', tipo: 'precio_origen', site_id: p.site_id, ref_externa: p.id, precio, moneda: p.buy_box_winner?.currency_id }] : [],
   }
 }
@@ -182,8 +189,8 @@ async function detalle(ctx, job) {
   const posicion = p.posicion ? [{ fuente: 'ml_highlights', tipo: 'posicion', site_id: p.site, ref_externa: p.id, posicion: p.posicion, metricas: { categoria: p.categoria } }] : []
   const web = p.fuente === 'web'
   const tendencia = p.palabra ? [{
-    fuente: web ? 'web' : 'ml_trends', tipo: 'tendencia', site_id: web ? null : p.site, ref_externa: p.id,
-    metricas: { palabra: p.palabra, categoria: p.categoria, ...(p.senal || {}) },
+    fuente: web ? 'web' : (p.fuente === 'ml_products' ? 'ml_products' : 'ml_trends'), tipo: 'tendencia', site_id: web ? null : p.site, ref_externa: p.id,
+    metricas: { palabra: p.palabra, categoria: p.categoria, ...(p.busqueda && { busqueda: p.busqueda }), ...(p.senal || {}) },
   }] : []
   // En Argentina el precio del propio producto ya está en la competencia: no es un "precio de origen"
   const obsOrigen = [...(p.site === 'MLA' ? [] : origen.observaciones), ...posicion, ...tendencia]
@@ -230,7 +237,10 @@ async function detalle(ctx, job) {
     origen_ingreso: 'barrido',
     barrido_run_id: job.run_id,
     etapa: comparablesObs.length ? 'enriquecido' : 'detectado',
-    analisis: { prefiltro, mercado: stats, ventasMes: ventas, productoMla: mercadoMla.productoMla, ...(p.senal && { radar: p.senal }) },
+    analisis: {
+      prefiltro, mercado: stats, ventasMes: ventas, productoMla: mercadoMla.productoMla,
+      ...(p.senal && { radar: p.senal }), ...(p.busqueda && { busqueda: { texto: p.busqueda, palabra: p.palabra, site: p.site } }),
+    },
   })
   if (!candidato) { // otra instancia lo creó en paralelo
     await ctx.datos.sumarRun(job.run_id, { repetidos: 1 })
@@ -247,7 +257,17 @@ async function cerrar(ctx, job) {
   if (pendientes > 0) return [{ tipo: 'cerrar', payload: {}, demoraMs: 60_000 }]
   const errores = run.errores?.length || 0
   await ctx.datos.actualizarRun(job.run_id, { estado: errores ? 'parcial' : 'ok', fin: new Date(ctx.ahora()).toISOString() })
-  if (run.nuevos > 0) {
+  const busqueda = run.parametros?.busqueda
+  if (busqueda) {
+    // Búsqueda pedida por el usuario: se avisa también si no trajo nada, para que no quede esperando
+    await ctx.datos.crearAlerta(job.org_id, {
+      tipo: 'oportunidad', run_id: job.run_id,
+      titulo: run.nuevos > 0 ? `${run.nuevos} productos para "${busqueda}" en otros mercados` : `Sin productos nuevos para "${busqueda}"`,
+      cuerpo: run.nuevos > 0
+        ? 'Entraron a Nuevos con el link de cada publicación y su competencia en ML Argentina.'
+        : `${run.descartados} no pasaron tus reglas y ${run.requests?.repetidos || 0} ya estaban en el tablero. Probá con otras palabras u otros países.`,
+    })
+  } else if (run.nuevos > 0) {
     // Solo fuentes web: las ideas todavía no se compararon con Mercado Libre
     const soloFuentes = !run.parametros?.sites?.length && run.parametros?.fuentes?.length
     await ctx.datos.crearAlerta(job.org_id, {
@@ -278,8 +298,10 @@ export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => 
     return vencidos.length
   }
 
-  async function iniciarRun({ orgId, barrido = null, sites, categorias, modo = 'manual', userId = null, tc = null, soloFuentes = false }) {
+  async function iniciarRun({ orgId, barrido = null, sites, categorias, modo = 'manual', userId = null, tc = null, soloFuentes = false, busqueda = null }) {
     const supuestos = supuestosEfectivos(await datos.perfil(orgId))
+    const texto = String(busqueda || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    if (texto) return iniciarBusqueda({ orgId, sites, texto, supuestos, modo, userId, tc })
     // Scraper: las fuentes web activas de la org (con los términos revisados); se apaga en el perfil
     const fuentes = web && (soloFuentes || supuestos.scraperWeb !== false) ? (await datos.fuentesActivas(orgId)).map(f => f.id) : []
     if (soloFuentes && !fuentes.length) throw new Error('No hay fuentes web activas con los términos confirmados')
@@ -291,6 +313,22 @@ export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => 
     const run = await datos.crearRun(orgId, { barrido_id: barrido?.id ?? null, modo, estado: 'corriendo', parametros: params, inicio: new Date(ahora()).toISOString(), created_by: userId })
     const jobs = planificar(params)
     await datos.encolar(orgId, run.id, [...jobs, { tipo: 'cerrar', payload: {}, demoraMs: 120_000 }], ahora())
+    return run
+  }
+
+  // Un producto o rubro buscado en el catálogo de otros países (sin barrido de categorías, radar ni fuentes)
+  async function iniciarBusqueda({ orgId, sites, texto, supuestos, modo, userId, tc }) {
+    if (!sites?.length) throw new Error('Elegí al menos un país')
+    let terminos = {}
+    if (ia?.traducirBusqueda) {
+      try {
+        const topeUsd = topeIaEfectivo(await datos.planDeOrg(orgId), supuestos.topeIaUsd)
+        terminos = (await ia.traducirBusqueda({ orgId, texto, sites, topeUsd }))?.terminos || {}
+      } catch { /* sin traducción se busca tal cual */ }
+    }
+    const params = { sites, categorias: [], tc, radar: false, fuentes: [], busqueda: texto, terminos }
+    const run = await datos.crearRun(orgId, { barrido_id: null, modo, estado: 'corriendo', parametros: params, inicio: new Date(ahora()).toISOString(), created_by: userId })
+    await datos.encolar(orgId, run.id, [...planificar(params), { tipo: 'cerrar', payload: {}, demoraMs: 60_000 }], ahora())
     return run
   }
 

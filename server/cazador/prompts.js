@@ -171,6 +171,13 @@ Te paso la URL y el HTML reducido de UNA ficha. Devolvé selectores CSS (sintaxi
 - Si la página no es la ficha de un solo producto (listado, portada, error), es_ficha_de_producto = false.
 No inventes selectores que no estén en el HTML.`
 
+export const SCHEMA_TRADUCCION = obj({ terminos: lista(obj({ site: { type: 'string' }, q: { type: 'string' } })) })
+
+export const SISTEMA_TRADUCCION = `Adaptás la búsqueda de un producto a cómo la escribiría un comprador en Mercado Libre de cada país.
+- MLB (Brasil): en portugués de Brasil. MLM (México), MLA (Argentina), MLC (Chile), MCO (Colombia), MLU (Uruguay): en el español de ese país (por ejemplo "celular", "audífonos" en México, "auriculares" en Argentina).
+- 2 a 5 palabras, sin marcas salvo que el texto original tenga una. No agregues características que el texto no dice.
+- Devolvé un término por cada sitio pedido.`
+
 export const SCHEMA_REFINADO = obj({
   ideas: lista(obj({
     producto: { type: 'string' },

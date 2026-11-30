@@ -200,6 +200,43 @@ describe('worker de barridos', () => {
     expect(datos.db.runs[0].estado).toBe('ok')
   })
 
+  test('búsqueda de un producto en otros mercados: traducida por país, con link y competencia en Argentina', async () => {
+    const datos = datosMemoria()
+    const ia = { traducirBusqueda: vi.fn(async () => ({ terminos: { MLB: 'monitor portátil' } })), radar: vi.fn() }
+    const meli = meliSimulado({ extra: {
+      '/products/search?status=active&site_id=MLB&q=monitor%20port%C3%A1til&limit=10': { results: [{ id: 'MLB333' }] },
+      '/products/search?status=active&site_id=MLM&q=monitor%20portatil&limit=10': { results: [] },
+    } })
+    const worker = crearWorker({ datos, meli, ia, ahora: () => datos.reloj.ahora })
+    const run = await worker.iniciarRun({ orgId: 'org', sites: ['MLB', 'MLM'], busqueda: '  monitor   portatil ' })
+    expect(run.parametros).toMatchObject({ busqueda: 'monitor portatil', terminos: { MLB: 'monitor portátil' }, categorias: [], radar: false, fuentes: [] })
+    expect(ia.traducirBusqueda).toHaveBeenCalledWith(expect.objectContaining({ texto: 'monitor portatil', sites: ['MLB', 'MLM'] }))
+    await correrHastaVaciar(worker, datos)
+
+    // Sin barrido de categorías ni radar: solo la búsqueda en cada país
+    expect(datos.db.jobs.filter(j => ['destacados', 'tendencias', 'subcategorias', 'radar'].includes(j.tipo))).toEqual([])
+    expect(ia.radar).not.toHaveBeenCalled()
+    const [c] = datos.db.candidatos
+    expect(datos.db.candidatos).toHaveLength(1)
+    // Cada producto con el link de su publicación (el catálogo, si la API no trae permalink)
+    expect(c).toMatchObject({ titulo: 'Monitor portátil 14', site_origen: 'MLB', url_origen: 'https://www.mercadolivre.com.br/p/MLB333', etapa: 'enriquecido' })
+    expect(c.analisis.busqueda).toEqual({ texto: 'monitor portatil', palabra: 'monitor portátil', site: 'MLB' })
+    expect(datos.db.observaciones.find(o => o.candidato_id === c.id && o.tipo === 'tendencia'))
+      .toMatchObject({ fuente: 'ml_products', site_id: 'MLB', metricas: { busqueda: 'monitor portatil', palabra: 'monitor portátil' } })
+    expect(datos.db.alertas[0].titulo).toBe('1 productos para "monitor portatil" en otros mercados')
+  })
+
+  test('una búsqueda sin resultados avisa igual; sin traducción se busca tal cual', async () => {
+    const datos = datosMemoria()
+    const meli = meliSimulado({ extra: { '/products/search?status=active&site_id=MLM&q=cosa%20rara&limit=10': { results: [] } } })
+    const worker = crearWorker({ datos, meli, ahora: () => datos.reloj.ahora })
+    await expect(worker.iniciarRun({ orgId: 'org', sites: [], busqueda: 'cosa rara' })).rejects.toThrow(/país/)
+    await worker.iniciarRun({ orgId: 'org', sites: ['MLM'], busqueda: 'cosa rara' })
+    await correrHastaVaciar(worker, datos)
+    expect(datos.db.runs[0].estado).toBe('ok')
+    expect(datos.db.alertas[0]).toMatchObject({ titulo: 'Sin productos nuevos para "cosa rara"' })
+  })
+
   test('sin IA configurada el barrido corre igual, sin radar', async () => {
     const datos = datosMemoria()
     const worker = crearWorker({ datos, meli: meliSimulado(), ahora: () => datos.reloj.ahora })

@@ -31,6 +31,7 @@ export function senalDe(c) {
   if (c.radar_origen === 'scraper') return c.radar_ml_no_validado ? 'Fuente web · sin validar en ML' : 'Fuente web'
   if (c.radar) return 'Radar web'
   const pais = SITIOS.find(s => s.id === c.site_origen)?.nombre
+  if (c.busqueda) return pais ? `Búsqueda · ${pais}` : 'Búsqueda'
   if (c.origen_ingreso === 'barrido') return pais ? `Barrido · ${pais}` : 'Barrido'
   if (c.origen_ingreso === 'planilla') return 'Planilla'
   return pais ? `Cargado · ${pais}` : 'Cargado a mano'
