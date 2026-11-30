@@ -265,8 +265,10 @@ export async function borrarFuente(id) {
   ok(await supabase.from('cazador_fuentes').delete().eq('id', id))
 }
 
+// Solo las fichas de fuentes que siguen cargadas: al borrar una fuente, lo que leyó deja de mostrarse
 export async function listarHallazgos(limite = 30) {
-  return ok(await supabase.from('cazador_hallazgos').select('id, fuente_id, url, titulo, precio, moneda, metodo, created_at').order('created_at', { ascending: false }).limit(limite)) || []
+  return ok(await supabase.from('cazador_hallazgos').select('id, fuente_id, url, titulo, precio, moneda, metodo, created_at')
+    .not('fuente_id', 'is', null).order('created_at', { ascending: false }).limit(limite)) || []
 }
 
 // ── aprendizaje ─────────────────────────────────────────────────────────────
