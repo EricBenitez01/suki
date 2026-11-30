@@ -181,3 +181,5 @@
 .cz-origen a:hover { text-decoration: underline; }
 .cz-fuente a { color: var(--brand); text-decoration: none; }
 .cz-fuente a:hover { text-decoration: underline; }
+.cz-table td > a { color: var(--brand); text-decoration: none; }
+.cz-table td > a:hover { text-decoration: underline; }

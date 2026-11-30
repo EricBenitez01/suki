@@ -9,7 +9,7 @@ import { analizarDesdeFilas, reglasDeFilas } from '../../lib/cazador/entrada.js'
 import { supuestosEfectivos, ETAPAS, CARRILES, carrilDe, avanzarA, DECISIONES, MOTIVOS } from '../../lib/cazador/perfil.js'
 import { veredictoDe } from '../../lib/cazador/veredicto.js'
 import { SITIOS } from '../../lib/cazador/barridos.js'
-import { Veredicto, EstadoDecision, Senal, senalDe, haceCuanto, Kpi } from './comunes.jsx'
+import { Veredicto, EstadoDecision, Senal, senalDe, haceCuanto, fechaHora, Kpi } from './comunes.jsx'
 import { conOrigen, radarDeObservaciones, linksDeOrigen } from '../../lib/cazador/origen.js'
 import { useAutoguardado, EstadoGuardado } from './autoguardado.jsx'
 import { leerArchivoBase64 } from './NuevoCandidatoModal.jsx'
@@ -382,7 +382,7 @@ export function EvaluacionIA({ evaluacion, onEvaluar, evaluando }) {
         <>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
             <strong style={{ fontSize: 20 }}>{r.puntaje}</strong><Veredicto valor={r.recomendacion} />
-            <span className="cz-fuente">{evaluacion.modelo} · {new Date(evaluacion.created_at || Date.now()).toLocaleString('es-AR')}{evaluacion.costo_usd != null ? ` · US$${Number(evaluacion.costo_usd).toFixed(3)}` : ''}</span>
+            <span className="cz-fuente">{evaluacion.modelo} · {fechaHora(evaluacion.created_at || Date.now())}{evaluacion.costo_usd != null ? ` · US$${Number(evaluacion.costo_usd).toFixed(3)}` : ''}</span>
           </div>
           <p style={{ margin: '0 0 10px', fontSize: 14 }}>{r.resumen}</p>
           <div className="cz-grid2">

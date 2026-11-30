@@ -104,7 +104,7 @@ export default function FuentesWebPanel() {
               <tr key={f.id}>
                 <td><strong>{f.nombre}</strong><div className="cz-fuente">{f.urls_inicio.join(' · ')}</div>
                   {!f.acepto_terminos && <div className="cz-fuente" style={{ color: 'var(--danger, #b42318)' }}>No corre: falta confirmar los términos de uso</div>}</td>
-                <td className="cz-num">{f.max_paginas} fichas</td>
+                <td className="cz-num" title="Fichas nuevas que lee como mucho en cada corrida">hasta {f.max_paginas} por corrida</td>
                 <td><label style={{ fontSize: 13 }}><input type="checkbox" checked={f.activo} onChange={e => guardarFuente({ ...f, activo: e.target.checked }).then(recargar)} /> Activa</label></td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <button className="btn-sm" onClick={() => setEdit({ ...f, urlsTexto: f.urls_inicio.join('\n') })}>Editar</button>{' '}

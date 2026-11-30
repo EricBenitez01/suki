@@ -15,6 +15,9 @@ export function EstadoDecision({ estado }) {
   return <span className={`cz-estado ${estado}`}>{ESTADOS[estado] || estado}</span>
 }
 
+// Fecha y hora en 24 h: con es-AR algunos navegadores usan 12 h sin a. m./p. m. y las 00:22 se leen "12:22"
+export const fechaHora = f => new Date(f).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 export function haceCuanto(fecha, ahora = Date.now()) {
   const dias = Math.floor((ahora - new Date(fecha).getTime()) / 864e5)
   if (dias <= 0) return 'hoy'

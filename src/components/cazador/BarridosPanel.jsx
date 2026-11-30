@@ -5,14 +5,15 @@ import { SITIOS, DIAS, NOMBRES_CATEGORIAS } from '../../lib/cazador/barridos.js'
 import { supuestosEfectivos } from '../../lib/cazador/perfil.js'
 import FuentesWebPanel from './FuentesWebPanel.jsx'
 import { refreshMeliConnectionStatus } from '../../lib/meli.js'
+import { fechaHora } from './comunes.jsx'
 
 // Cuándo toca el próximo barrido programado; si la fecha ya pasó, se dice que está atrasado y por qué puede ser
 export function textoProximo(b, mlConectado, ahora = Date.now()) {
   if (!b.proximo_run_at) return null
   const f = new Date(b.proximo_run_at)
-  if (f.getTime() >= ahora - 15 * 60_000) return `Próximo: ${f.toLocaleString('es-AR')}`
+  if (f.getTime() >= ahora - 15 * 60_000) return `Próximo: ${fechaHora(f)}`
   const usaMl = b.sites?.length > 0
-  return `Atrasado: debía correr el ${f.toLocaleString('es-AR')}${usaMl && mlConectado === false ? ' (necesita Mercado Libre conectado)' : ''}`
+  return `Atrasado: debía correr el ${fechaHora(f)}${usaMl && mlConectado === false ? ' (necesita Mercado Libre conectado)' : ''}`
 }
 
 // Qué leyó cada corrida: los países de ML o, si fue solo de fuentes web, eso
@@ -82,7 +83,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
         <div className="card"><div className="card-header">Novedades</div><div className="card-body">
           {alertas.map(a => (
             <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 0', borderBottom: '1px dashed var(--line)' }}>
-              <div style={{ flex: 1 }}><strong>{a.titulo}</strong><div className="cz-fuente">{a.cuerpo} · {new Date(a.created_at).toLocaleString('es-AR')}</div></div>
+              <div style={{ flex: 1 }}><strong>{a.titulo}</strong><div className="cz-fuente">{a.cuerpo} · {fechaHora(a.created_at)}</div></div>
               <button className="btn-sm primary" onClick={() => { marcarAlerta(a.id).then(recargar); onAbrirTablero?.() }}>Ver candidatos</button>
               <button className="btn-sm" onClick={() => marcarAlerta(a.id).then(recargar)}>Marcar leída</button>
             </div>
@@ -164,7 +165,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
             <tbody>
               {runs.map(r => (
                 <tr key={r.id}>
-                  <td>{new Date(r.created_at).toLocaleString('es-AR')}</td><td>{r.modo}</td>
+                  <td>{fechaHora(r.created_at)}</td><td>{r.modo}</td>
                   <td>{mercadosDeRun(r)}</td><td>{r.estado}</td>
                   <td className="cz-num">{r.nuevos}</td><td className="cz-num">{r.descartados}</td>
                   <td className="cz-num" title={(r.errores || []).map(e => e.error).join('\n')}>{(r.errores || []).length}</td>
