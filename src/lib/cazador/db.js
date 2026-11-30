@@ -2,6 +2,7 @@
 // /api/cazador para lo que necesita servidor (ML, IA).
 import { supabase } from '../supabase.js'
 import { avanzarA } from './perfil.js'
+import { conOrigen } from './origen.js'
 
 let _org = null
 supabase.auth.onAuthStateChange(evento => { if (evento === 'SIGNED_OUT') _org = null })
@@ -40,7 +41,7 @@ export async function apiCazador(accion, body, method = 'POST') {
 
 // ── candidatos ──────────────────────────────────────────────────────────────
 // Para las tarjetas del tablero: el margen, lo que falta y el motivo del radar salen del último análisis guardado
-const CAMPOS_LISTA = 'id, titulo, etapa, estado, score_total, recomendacion, site_origen, imagenes, categoria_mla, rol_cuenta, origen_ingreso, created_at, updated_at, '
+const CAMPOS_LISTA = 'id, titulo, etapa, estado, score_total, recomendacion, site_origen, url_origen, imagenes, categoria_mla, rol_cuenta, origen_ingreso, created_at, updated_at, '
   + 'margen:analisis->simulacion->margen->margenSPrecio, faltan:analisis->faltan, radar:analisis->radar->por_que, radar_origen:analisis->radar->>origen, radar_ml_no_validado:analisis->radar->mlNoValidado'
 
 export async function listarCandidatos() {
@@ -170,7 +171,7 @@ export async function guardarSimulacion({ candidato, cotizacionId, analisis, uni
   }).select().single())
   const etapa = avanzarA(candidato.etapa, s.ok ? 'simulado' : analisis.costeo?.ok ? 'cotizado' : 'detectado')
   await actualizarCandidato(candidato.id, {
-    analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
+    analisis: conOrigen(analisis, candidato.analisis), score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
     ...(etapa ? { etapa } : {}),
   })
   return fila

@@ -129,7 +129,7 @@ async function idea(ctx, job) {
     return []
   }
   const candidato = await ctx.datos.crearCandidato(org, {
-    titulo: i.producto, ref_origen: ref, origen_ingreso: 'barrido', barrido_run_id: job.run_id, etapa: 'detectado',
+    titulo: i.producto, ref_origen: ref, url_origen: senal.fuentes[0]?.url ?? null, origen_ingreso: 'barrido', barrido_run_id: job.run_id, etapa: 'detectado',
     analisis: { radar: { ...senal, sinCatalogoMla: !mlNoValidado } },
   })
   if (!candidato) return []
@@ -248,10 +248,15 @@ async function cerrar(ctx, job) {
   const errores = run.errores?.length || 0
   await ctx.datos.actualizarRun(job.run_id, { estado: errores ? 'parcial' : 'ok', fin: new Date(ctx.ahora()).toISOString() })
   if (run.nuevos > 0) {
+    // Solo fuentes web: las ideas todavía no se compararon con Mercado Libre
+    const soloFuentes = !run.parametros?.sites?.length && run.parametros?.fuentes?.length
     await ctx.datos.crearAlerta(job.org_id, {
       tipo: 'oportunidad', run_id: job.run_id,
-      titulo: `${run.nuevos} oportunidades nuevas del barrido`,
-      cuerpo: `${run.nuevos} candidatos pasaron las reglas; ${run.descartados} se descartaron sin gastar IA.${errores ? ` ${errores} errores.` : ''}`,
+      titulo: soloFuentes ? `${run.nuevos} ideas nuevas de tus fuentes web` : `${run.nuevos} oportunidades nuevas del barrido`,
+      cuerpo: (soloFuentes
+        ? `Entraron a Nuevos con el link de cada ficha. Todavía no se compararon con Mercado Libre.`
+        : `${run.nuevos} candidatos nuevos en el tablero; ${run.descartados} se descartaron por tus reglas sin gastar IA.`)
+        + (errores ? ` ${errores} errores.` : ''),
     })
   }
   return []

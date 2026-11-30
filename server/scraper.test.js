@@ -299,6 +299,8 @@ describe('barrido con fuentes web', () => {
     const auricular = datos.db.candidatos.find(c => c.titulo === 'Auricular bluetooth')
     expect(auricular.analisis.radar).toMatchObject({ sinCatalogoMla: true, precio_usd: 8.5 })
     expect(auricular.analisis.radar.fuentes[0]).toMatchObject({ url: 'https://tienda.example/products/auricular-bt-x1', precio: 8.5 })
+    // Cada producto queda con el link de dónde salió
+    expect(auricular.url_origen).toBe('https://tienda.example/products/auricular-bt-x1')
     expect(datos.db.runs[0].errores).toEqual([])
     expect(datos.db.runs[0].estado).toBe('ok')
   })
@@ -318,7 +320,11 @@ describe('barrido con fuentes web', () => {
     expect(datos.db.jobs.filter(j => ['destacados', 'tendencias', 'radar'].includes(j.tipo))).toEqual([])
     expect(datos.db.candidatos.map(c => c.titulo).sort()).toEqual(['Auricular bluetooth', 'Soporte para tablet'])
     expect(datos.db.candidatos[0].analisis.radar).toMatchObject({ mlNoValidado: true, sinCatalogoMla: false, origen: 'scraper' })
+    expect(datos.db.candidatos.every(c => c.url_origen?.startsWith('https://tienda.example/products/'))).toBe(true)
     expect(datos.db.runs[0].errores).toEqual([])
+    // El aviso no promete lo que no pasó: no hubo comparación con ML
+    expect(datos.db.alertas[0]).toMatchObject({ titulo: '2 ideas nuevas de tus fuentes web' })
+    expect(datos.db.alertas[0].cuerpo).toMatch(/Todavía no se compararon con Mercado Libre/)
   })
 
   test('"solo fuentes web" sin fuentes activas avisa', async () => {

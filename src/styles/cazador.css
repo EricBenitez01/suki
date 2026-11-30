@@ -172,3 +172,12 @@
   .cz-kpi-value { font-size: 19px; }
   .cz-decidido { margin-left: 0; }
 }
+
+/* Sin datos todavía: no hay veredicto, solo se avisa que faltan */
+.cz-veredicto.r0 { background: var(--bg-alt); color: var(--ink-mute); }
+/* De dónde salió el producto (links a la ficha original) */
+.cz-origen { font-size: 12px; color: var(--ink-mute); display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.cz-origen a { color: var(--brand); text-decoration: none; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.cz-origen a:hover { text-decoration: underline; }
+.cz-fuente a { color: var(--brand); text-decoration: none; }
+.cz-fuente a:hover { text-decoration: underline; }

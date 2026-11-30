@@ -6,7 +6,7 @@ import { ToastProvider } from '../../contexts/ToastContext.jsx'
 import { analizarDesdeFilas } from '../../lib/cazador/entrada.js'
 import CazadorPanel from './CazadorPanel.jsx'
 import PerfilReglas from './PerfilReglas.jsx'
-import BarridosPanel from './BarridosPanel.jsx'
+import BarridosPanel, { textoProximo, mercadosDeRun } from './BarridosPanel.jsx'
 import AprendizajePanel from './AprendizajePanel.jsx'
 import BienvenidaCazador from './BienvenidaCazador.jsx'
 import { Ficha, Cotizacion, Mercado, Analisis, EvaluacionIA, Decision, Historial, queFalta } from './CandidatoDetalle.jsx'
@@ -84,6 +84,24 @@ describe('interfaz del Cazador', () => {
     const decidida = con(<TarjetaCandidato onAbrir={() => {}} c={{ id: 2, titulo: 'Hub', etapa: 'decision', estado: 'en_espera', recomendacion: 4, created_at: '2026-11-25' }} />)
     expect(decidida).toContain('En espera')
     expect(decidida).not.toContain('Descartar')
+  })
+
+  test('una idea de fuente web muestra de qué sitio salió y, sin datos, no dice "Descartar"', () => {
+    const idea = con(<TarjetaCandidato onAbrir={() => {}} c={{ id: 3, titulo: 'Auricular bluetooth', etapa: 'detectado', estado: 'activo', origen_ingreso: 'barrido', radar_origen: 'scraper', radar_ml_no_validado: true, url_origen: 'https://www.tienda.example/products/auricular', recomendacion: null, created_at: '2026-11-25' }} />)
+    expect(idea).toContain('Fuente web · sin validar en ML')
+    expect(idea).toContain('tienda.example')
+    expect(idea).not.toContain('Descartar')
+  })
+
+  test('barridos: el programado atrasado se avisa y las corridas de fuentes web se nombran', () => {
+    const ahora = Date.parse('2026-11-30T12:00:00Z')
+    expect(textoProximo({ proximo_run_at: '2026-12-07T09:00:00Z', sites: ['MLB'] }, true, ahora)).toMatch(/^Próximo: /)
+    expect(textoProximo({ proximo_run_at: '2026-11-23T09:00:00Z', sites: ['MLB'] }, false, ahora)).toMatch(/^Atrasado: debía correr el .*\(necesita Mercado Libre conectado\)$/)
+    expect(textoProximo({ proximo_run_at: '2026-11-23T09:00:00Z', sites: ['MLB'] }, true, ahora)).not.toMatch(/Mercado Libre/)
+    expect(textoProximo({}, true, ahora)).toBeNull()
+    expect(mercadosDeRun({ parametros: { sites: ['MLB', 'MLM'] } })).toBe('MLB, MLM')
+    expect(mercadosDeRun({ parametros: { sites: [], fuentes: [7] } })).toBe('Fuentes web')
+    expect(mercadosDeRun({ parametros: {} })).toBe('—')
   })
 
   test('el panel y la pestaña de perfil renderizan sin datos', () => {

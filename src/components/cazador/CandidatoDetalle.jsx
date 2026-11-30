@@ -10,6 +10,7 @@ import { supuestosEfectivos, ETAPAS, CARRILES, carrilDe, avanzarA, DECISIONES, M
 import { veredictoDe } from '../../lib/cazador/veredicto.js'
 import { SITIOS } from '../../lib/cazador/barridos.js'
 import { Veredicto, EstadoDecision, Senal, senalDe, haceCuanto, Kpi } from './comunes.jsx'
+import { conOrigen, radarDeObservaciones, linksDeOrigen } from '../../lib/cazador/origen.js'
 import { useAutoguardado, EstadoGuardado } from './autoguardado.jsx'
 import { leerArchivoBase64 } from './NuevoCandidatoModal.jsx'
 
@@ -187,7 +188,7 @@ function PorQueAparecio({ senales, radar }) {
         {senales.slice(0, 6).map(o => (
           <li key={o.id}>
             {textoSenal(o)} <span className="cz-fuente">({new Date(o.observado_at).toLocaleDateString('es-AR')})</span>
-            {(o.metricas?.fuentes || []).slice(0, 3).map(f => <a key={f.url} href={f.url} target="_blank" rel="noreferrer noopener" style={{ marginLeft: 8 }}>{f.titulo} ↗</a>)}
+            {(o.metricas?.fuentes || []).slice(0, 5).map(f => <a key={f.url} href={f.url} target="_blank" rel="noreferrer noopener" style={{ marginLeft: 8 }}>{f.titulo} ↗</a>)}
           </li>
         ))}
         {radar?.sinCatalogoMla && <li>No está en el catálogo de ML Argentina: puede ser un hueco o venderse como publicación suelta. Buscalo antes de cotizar.</li>}
@@ -227,7 +228,7 @@ export function Mercado({ candidato, observaciones, onCambio }) {
 
   return (
     <Seccion titulo="Mercado en Argentina">
-      <PorQueAparecio senales={senales} radar={candidato.analisis?.radar} />
+      <PorQueAparecio senales={senales} radar={candidato.analisis?.radar ?? radarDeObservaciones(observaciones)} />
       {origen.length > 0 && (
         <div className="cz-fuente" style={{ marginBottom: 8 }}>
           Precio en origen: {origen.slice(0, 3).map(o => `${o.site_id} ${o.moneda} ${fmt(Number(o.precio), 0)}`).join(' · ')}
@@ -517,7 +518,7 @@ function PanelVeredicto({ v, estado, ultimaDecision, decidiendo, children, onDec
   return (
     <section className={`cz-veredicto-panel r${v.rec || 0}`} aria-label="Veredicto">
       <div className="cz-veredicto-cab">
-        <Veredicto valor={v.rec} />
+        {v.rec ? <Veredicto valor={v.rec} /> : <span className="cz-veredicto r0"><i aria-hidden="true" />Faltan datos</span>}
         <span className="cz-fuente">Recomendación del motor{v.puntaje != null ? ` · puntaje ${v.puntaje}/100 con el ${v.cobertura} % de los datos` : ''}</span>
         {estado !== 'activo' && <span className="cz-decidido">Decidiste <EstadoDecision estado={estado} />{ultimaDecision ? ` el ${new Date(ultimaDecision.created_at).toLocaleDateString('es-AR')}` : ''}</span>}
       </div>
@@ -604,10 +605,17 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
     if (!resumenActual || !data) return
     const c = data.candidato
     const etapa = avanzarA(c.etapa, analisis.simulacion.ok ? 'simulado' : analisis.costeo.ok ? 'cotizado' : 'detectado')
-    if (!etapa && resumenDe(c.score_total, c.recomendacion, c.analisis) === resumenActual) return
+    // El análisis se recalcula, pero el origen (links, motivo, si falta validar en ML) se conserva.
+    // Si un guardado anterior lo borró, se recupera de la observación que dejó la idea.
+    const radar = c.analisis?.radar ?? radarDeObservaciones(data.observaciones)
+    const reparar = !c.analisis?.radar && radar
+    if (!etapa && !reparar && resumenDe(c.score_total, c.recomendacion, c.analisis) === resumenActual) return
     const t = setTimeout(async () => {
       try {
-        await actualizarCandidato(c.id, { analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion, ...(etapa && { etapa }) })
+        await actualizarCandidato(c.id, {
+          analisis: conOrigen(analisis, { ...c.analisis, radar }), score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
+          ...(etapa && { etapa }), ...(reparar && !c.url_origen && radar.fuentes?.[0]?.url && { url_origen: radar.fuentes[0].url }),
+        })
         await recargar(); onCambio()
       } catch (err) { showToast(err.message, 'error') }
     }, 1200)
@@ -616,6 +624,8 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
 
   if (!data) return <div className="cz-detalle"><div className="cz-detalle-body">Cargando…</div></div>
   const { candidato, cotizaciones, observaciones, evaluaciones, decisiones } = data
+  const radar = candidato.analisis?.radar ?? radarDeObservaciones(observaciones)
+  const links = linksDeOrigen(candidato, observaciones)
   const reglasPerfil = reglasDeFilas(ctx.reglas)
   const minimo = clave => reglasPerfil.find(r => r.clave === clave)?.valor
   const v = {
@@ -659,9 +669,13 @@ export default function CandidatoDetalle({ id, tcRates, onClose, onCambio }) {
       <div className="cz-detalle-head">
         <div className="cz-detalle-titulo">
           <div className="cz-meta">
-            <Senal>{senalDe({ ...candidato, radar: candidato.analisis?.radar?.por_que })}</Senal>
+            <Senal>{senalDe({ ...candidato, radar: radar?.por_que, radar_origen: radar?.origen, radar_ml_no_validado: radar?.mlNoValidado })}</Senal>
             <span>ingresó {haceCuanto(candidato.created_at)}</span>
-            {candidato.url_origen && <a href={candidato.url_origen} target="_blank" rel="noreferrer noopener">Ver origen ↗</a>}
+            {links.length > 0 && (
+              <span className="cz-origen">Origen: {links.slice(0, 3).map((l, i) => (
+                <a key={l.url} href={l.url} target="_blank" rel="noreferrer noopener" title={l.url}>{i === 0 ? l.host : (l.titulo || l.host)} ↗</a>
+              ))}{links.length > 3 && ` +${links.length - 3}`}</span>
+            )}
           </div>
           <input className="cz-titulo-input" aria-label="Nombre del producto" defaultValue={candidato.titulo} onBlur={e => e.target.value !== candidato.titulo && guardarCandidato({ titulo: e.target.value })} />
         </div>

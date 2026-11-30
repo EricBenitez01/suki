@@ -11,6 +11,7 @@ import AprendizajePanel from './AprendizajePanel.jsx'
 import BienvenidaCazador from './BienvenidaCazador.jsx'
 
 import { Veredicto, EstadoDecision, Senal, senalDe, haceCuanto } from './comunes.jsx'
+import { hostDe } from '../../lib/cazador/origen.js'
 
 const DECIDIDOS = ['aprobado', 'en_espera', 'descartado', 'importado']
 const pct = v => (v == null ? '—' : `${Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`)
@@ -23,7 +24,7 @@ export function TarjetaCandidato({ c, onAbrir }) {
     <button className="cz-card" onClick={() => onAbrir(c.id)}>
       <Senal>{senalDe(c)}</Senal>
       <div className="cz-card-title">{c.titulo}</div>
-      <div className="cz-card-meta">{ETAPAS.find(e => e.id === c.etapa)?.nombre} · {haceCuanto(c.created_at || c.updated_at)}</div>
+      <div className="cz-card-meta">{[c.url_origen && hostDe(c.url_origen), ETAPAS.find(e => e.id === c.etapa)?.nombre, haceCuanto(c.created_at || c.updated_at)].filter(Boolean).join(' · ')}</div>
       {c.radar && !c.margen && <div className="cz-card-motivo">{c.radar}</div>}
       {(c.margen != null || c.score_total != null) && (
         <div className="cz-card-metricas">
@@ -99,7 +100,7 @@ function TablaCandidatos({ candidatos, onAbrir }) {
         <tbody>
           {filas.map(c => (
             <tr key={c.id} className="clic" onClick={() => onAbrir(c.id)}>
-              <td><strong>{c.titulo}</strong><div className="cz-fuente">{senalDe(c)}</div></td>
+              <td><strong>{c.titulo}</strong><div className="cz-fuente">{senalDe(c)}{c.url_origen && <> · <a href={c.url_origen} target="_blank" rel="noreferrer noopener" onClick={e => e.stopPropagation()}>{hostDe(c.url_origen)} ↗</a></>}</div></td>
               <td>{ETAPAS.find(e => e.id === c.etapa)?.nombre}</td>
               <td className="cz-num">{pct(c.margen)}</td>
               <td className="cz-num">{c.score_total ?? '—'}</td>
@@ -114,9 +115,10 @@ function TablaCandidatos({ candidatos, onAbrir }) {
   )
 }
 
-function proximoBarrido(barridos) {
+function proximoBarrido(barridos, ahora = Date.now()) {
   const fechas = barridos.filter(b => b.activo && b.proximo_run_at).map(b => new Date(b.proximo_run_at)).sort((a, b) => a - b)
   if (!fechas.length) return null
+  if (fechas[0].getTime() < ahora - 15 * 60_000) return 'el barrido programado está atrasado (mirá Barridos)'
   const f = fechas[0]
   return `el próximo barrido corre el ${f.toLocaleDateString('es-AR', { weekday: 'long' })} a las ${f.toLocaleTimeString('es-AR', { hour: 'numeric', minute: '2-digit' })}`
 }

@@ -17,6 +17,7 @@ import { analizarDesdeFilas, reglasDeFilas } from '../../src/lib/cazador/entrada
 import { supuestosEfectivos, MODELOS_EVALUACION } from '../../src/lib/cazador/perfil.js'
 import { seguimientoDesdeOrdenes } from '../../src/lib/cazador/aprendizaje.js'
 import { limitesDe, topeIaEfectivo, NOMBRES_PLAN } from '../../src/lib/cazador/planes.js'
+import { conOrigen, tituloDesdeUrl } from '../../src/lib/cazador/origen.js'
 
 const MAX_ARCHIVO_BYTES = 8 * 1024 * 1024
 
@@ -67,7 +68,14 @@ async function ingresar({ body, usuario, datos, meli }) {
   const avisos = []
   let observaciones = []
 
-  if (link?.tipo === 'ml_item') {
+  if (link?.tipo === 'ml_producto') {
+    try {
+      const p = await ml.get(meli, usuario.orgId, `/products/${link.id}`)
+      if (p?.name) Object.assign(fila, { titulo: titulo || p.name, domain_id: p.domain_id || null, imagenes: (p.pictures || []).slice(0, 6).map(x => x.url).filter(Boolean) })
+    } catch (err) {
+      avisos.push(err.status === 409 ? 'Conectá Mercado Libre para traer los datos del producto' : `No se pudo leer el producto: ${err.message}`)
+    }
+  } else if (link?.tipo === 'ml_item') {
     try {
       const [item] = await ml.itemsBulk(meli, usuario.orgId, [link.id])
       if (item) {
@@ -81,6 +89,8 @@ async function ingresar({ body, usuario, datos, meli }) {
     avisos.push('Pegá el texto de la ficha o subí la cotización para completar los datos (no se descargan páginas de terceros)')
   }
 
+  // Si no se pudo leer la ficha, el nombre sale del link (en vez de "Sin título")
+  if (fila.titulo === 'Sin título' && link?.url) fila.titulo = tituloDesdeUrl(link.url) || fila.titulo
   const candidato = await datos.crearCandidato(fila)
   if (observaciones.length) await datos.agregarObservaciones(observaciones.map(o => ({ ...o, candidato_id: candidato.id, created_by: usuario.userId })))
   return { candidato, avisos }
@@ -196,7 +206,7 @@ async function evaluar({ body, usuario, datos, ia }) {
     modelo, topeUsd: topeIaEfectivo(usuario.plan, s.topeIaUsd), investigarWeb: s.buscarEnWeb !== false,
   })
   await datos.actualizarCandidato(candidato_id, {
-    analisis, score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
+    analisis: conOrigen(analisis, candidato.analisis), score_total: analisis.puntaje.total, recomendacion: analisis.recomendacion,
     ...(candidato.etapa !== 'decision' && candidato.etapa !== 'seguimiento' && analisis.simulacion.ok ? { etapa: 'simulado' } : {}),
   })
   return { evaluacion, analisis }

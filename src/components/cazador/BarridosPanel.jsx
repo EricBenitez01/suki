@@ -4,6 +4,23 @@ import { apiCazador, listarBarridos, guardarBarrido, borrarBarrido, listarRuns, 
 import { SITIOS, DIAS, NOMBRES_CATEGORIAS } from '../../lib/cazador/barridos.js'
 import { supuestosEfectivos } from '../../lib/cazador/perfil.js'
 import FuentesWebPanel from './FuentesWebPanel.jsx'
+import { refreshMeliConnectionStatus } from '../../lib/meli.js'
+
+// Cuándo toca el próximo barrido programado; si la fecha ya pasó, se dice que está atrasado y por qué puede ser
+export function textoProximo(b, mlConectado, ahora = Date.now()) {
+  if (!b.proximo_run_at) return null
+  const f = new Date(b.proximo_run_at)
+  if (f.getTime() >= ahora - 15 * 60_000) return `Próximo: ${f.toLocaleString('es-AR')}`
+  const usaMl = b.sites?.length > 0
+  return `Atrasado: debía correr el ${f.toLocaleString('es-AR')}${usaMl && mlConectado === false ? ' (necesita Mercado Libre conectado)' : ''}`
+}
+
+// Qué leyó cada corrida: los países de ML o, si fue solo de fuentes web, eso
+export function mercadosDeRun(r) {
+  const sites = r.parametros?.sites || []
+  if (sites.length) return sites.join(', ')
+  return r.parametros?.fuentes?.length ? 'Fuentes web' : '—'
+}
 
 function SelectorMercados({ sites, setSites, categorias, setCategorias, sugeridas }) {
   const [otra, setOtra] = useState('')
@@ -37,6 +54,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
   const [categorias, setCategorias] = useState(['MLA1648'])
   const [corriendo, setCorriendo] = useState(false)
   const [nuevo, setNuevo] = useState(null)
+  const [mlConectado, setMlConectado] = useState(null)
 
   const recargar = () => Promise.all([listarAlertas(), listarBarridos(), listarRuns()])
     .then(([a, b, r]) => { setAlertas(a); setBarridos(b); setRuns(r) })
@@ -44,6 +62,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
 
   useEffect(() => {
     recargar()
+    refreshMeliConnectionStatus().then(c => setMlConectado(!!c)).catch(() => {})
     cargarPerfil().then(p => { setPerfil(p); const s = supuestosEfectivos(p); setSites(s.sitesBarrido); setCategorias(s.categorias.slice(0, 2)) }).catch(() => {})
   }, [])
 
@@ -69,6 +88,13 @@ export default function BarridosPanel({ onAbrirTablero }) {
             </div>
           ))}
         </div></div>
+      )}
+
+      {mlConectado === false && (
+        <div className="cz-aviso" role="status">
+          <strong>Mercado Libre no está conectado.</strong> Los barridos de más vendidos y tendencias, y los programados, no van a correr hasta conectarlo en Integraciones.
+          Mientras tanto podés leer solo tus fuentes web: las ideas entran con el link de cada ficha, sin comparar con ML.
+        </div>
       )}
 
       <div className="card">
@@ -116,7 +142,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
               {barridos.map(b => (
                 <tr key={b.id}>
                   <td><strong>{b.nombre}</strong><div className="cz-fuente">{b.sites.join(', ')} · {b.categorias.map(c => NOMBRES_CATEGORIAS[c] || c).join(', ')}</div></td>
-                  <td>{b.frecuencia === 'semanal' ? `Los ${DIAS[b.dia_semana ?? 1].toLowerCase()}` : b.frecuencia}{b.proximo_run_at && <div className="cz-fuente">Próximo: {new Date(b.proximo_run_at).toLocaleString('es-AR')}</div>}</td>
+                  <td>{b.frecuencia === 'semanal' ? `Los ${DIAS[b.dia_semana ?? 1].toLowerCase()}` : b.frecuencia}{b.proximo_run_at && <div className="cz-fuente">{textoProximo(b, mlConectado)}</div>}</td>
                   <td><label style={{ fontSize: 13 }}><input type="checkbox" checked={b.activo} onChange={e => guardarBarrido({ ...b, activo: e.target.checked }).then(recargar)} /> Activo</label></td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn-sm" disabled={corriendo} onClick={() => correr({ barrido_id: b.id })}>Correr</button>{' '}
@@ -139,7 +165,7 @@ export default function BarridosPanel({ onAbrirTablero }) {
               {runs.map(r => (
                 <tr key={r.id}>
                   <td>{new Date(r.created_at).toLocaleString('es-AR')}</td><td>{r.modo}</td>
-                  <td>{(r.parametros?.sites || []).join(', ')}</td><td>{r.estado}</td>
+                  <td>{mercadosDeRun(r)}</td><td>{r.estado}</td>
                   <td className="cz-num">{r.nuevos}</td><td className="cz-num">{r.descartados}</td>
                   <td className="cz-num" title={(r.errores || []).map(e => e.error).join('\n')}>{(r.errores || []).length}</td>
                 </tr>

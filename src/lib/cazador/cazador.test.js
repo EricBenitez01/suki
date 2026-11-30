@@ -219,6 +219,9 @@ describe('puntaje', () => {
 
   test('recomendación 1 a 4, y 4 si no pasa las reglas', () => {
     expect([80, 65, 50, 10].map(t => recomendacionDesdePuntaje(t))).toEqual([1, 2, 3, 4])
+    // Sin ningún dato no hay veredicto (antes salía "Descartar")
+    expect(recomendacionDesdePuntaje(null)).toBeNull()
+    expect(recomendacionDesdePuntaje(null, { pasaReglas: false })).toBe(4)
     expect(recomendacionDesdePuntaje(95, { pasaReglas: false })).toBe(4)
   })
 

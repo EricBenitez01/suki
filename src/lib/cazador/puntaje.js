@@ -98,7 +98,8 @@ export const RECOMENDACIONES = { 1: 'Traer', 2: 'Testear', 3: 'Esperar', 4: 'Des
 // Sin margen calculado no se recomienda traer ni testear: falta el dato principal.
 // Con poca cobertura del puntaje, como mucho testear.
 export function recomendacionDesdePuntaje(total, { pasaReglas = true, conMargen = true, cobertura = 100 } = {}) {
-  if (!pasaReglas || total == null) return 4
+  if (!pasaReglas) return 4
+  if (total == null) return null // sin datos todavía: no hay veredicto
   const r = total >= 75 ? 1 : total >= 60 ? 2 : total >= 45 ? 3 : 4
   if (!conMargen) return Math.max(r, 3)
   if (cobertura < 70) return Math.max(r, 2)
