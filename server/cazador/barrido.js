@@ -26,6 +26,8 @@ export const LIMITES = {
   palabrasPorCategoria: 8, productosPorPalabra: 2, subcategoriasPorCategoria: 12, detallesPorRun: 300, paginasPorRun: 600, intentosMax: 3,
 }
 const SEMANA_MS = 7 * 24 * 3600 * 1000
+const ESPERA_MS = 2_000
+const ESPERAS_POR_TICK = 30
 
 export { categoriaEnSitio, proximaEjecucion }
 
@@ -107,9 +109,17 @@ async function radar(ctx, job) {
 async function idea(ctx, job) {
   const org = job.org_id
   const i = job.payload.idea
-  const data = await ml.get(ctx.meli, org, `/products/search?status=active&site_id=MLA&q=${encodeURIComponent(i.busqueda)}&limit=${LIMITES.productosPorPalabra}`)
-  const productos = data?.results || []
-  const senal = { producto: i.producto, por_que: i.por_que, fuentes: i.fuentes || [], precio_usd: i.precio_usd ?? null }
+  // Sin Mercado Libre conectado la idea entra igual, marcada para validar después en ML
+  let productos = []
+  let mlNoValidado = false
+  try {
+    const data = await ml.get(ctx.meli, org, `/products/search?status=active&site_id=MLA&q=${encodeURIComponent(i.busqueda)}&limit=${LIMITES.productosPorPalabra}`)
+    productos = data?.results || []
+  } catch (err) {
+    if (err.status !== 409) throw err // 409: cuenta de ML sin conectar o para reconectar
+    mlNoValidado = true
+  }
+  const senal = { producto: i.producto, por_que: i.por_que, fuentes: i.fuentes || [], precio_usd: i.precio_usd ?? null, ...(i.origen && { origen: i.origen }), ...(mlNoValidado && { mlNoValidado: true }) }
   if (productos.length) {
     return productos.map(p => ({ tipo: 'detalle', payload: { site: 'MLA', tipo: 'PRODUCT', id: p.id, palabra: i.busqueda, fuente: 'web', senal } }))
   }
@@ -120,7 +130,7 @@ async function idea(ctx, job) {
   }
   const candidato = await ctx.datos.crearCandidato(org, {
     titulo: i.producto, ref_origen: ref, origen_ingreso: 'barrido', barrido_run_id: job.run_id, etapa: 'detectado',
-    analisis: { radar: { ...senal, sinCatalogoMla: true } },
+    analisis: { radar: { ...senal, sinCatalogoMla: !mlNoValidado } },
   })
   if (!candidato) return []
   await ctx.datos.agregarObservaciones(org, [{
@@ -251,7 +261,7 @@ const PROCESADORES = { destacados, tendencias, subcategorias, radar, idea, palab
 const SIN_CUPO_ML = new Set(['cerrar', 'refinar', ...TIPOS_WEB])
 
 // ── worker ──────────────────────────────────────────────────────────────────
-export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => Date.now(), presupuestoMs = 45_000 }) {
+export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => Date.now(), presupuestoMs = 45_000, dormir = ms => new Promise(r => setTimeout(r, ms)) }) {
   const ctx = { datos, meli, ia, web, ahora }
 
   async function programarVencidos() {
@@ -263,14 +273,16 @@ export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => 
     return vencidos.length
   }
 
-  async function iniciarRun({ orgId, barrido = null, sites, categorias, modo = 'manual', userId = null, tc = null }) {
-    // El radar web se prende o apaga en el perfil (por defecto, prendido); sin IA configurada no se planifica
+  async function iniciarRun({ orgId, barrido = null, sites, categorias, modo = 'manual', userId = null, tc = null, soloFuentes = false }) {
     const supuestos = supuestosEfectivos(await datos.perfil(orgId))
-    const radarWeb = !!ia && supuestos.radarWeb !== false
     // Scraper: las fuentes web activas de la org (con los términos revisados); se apaga en el perfil
-    const fuentes = web && supuestos.scraperWeb !== false ? (await datos.fuentesActivas(orgId)).map(f => f.id) : []
-    const params = { sites: sites || barrido?.sites, categorias: categorias || barrido?.categorias, tc, radar: radarWeb, fuentes }
-    if (!params.sites?.length || !params.categorias?.length) throw new Error('Elegí al menos un país y una categoría')
+    const fuentes = web && (soloFuentes || supuestos.scraperWeb !== false) ? (await datos.fuentesActivas(orgId)).map(f => f.id) : []
+    if (soloFuentes && !fuentes.length) throw new Error('No hay fuentes web activas con los términos confirmados')
+    // El radar web se prende o apaga en el perfil (por defecto, prendido); sin IA configurada no se planifica.
+    // "Solo fuentes web" no usa ML ni el radar: lee las fuentes y refina con el modelo chico.
+    const radarWeb = !soloFuentes && !!ia && supuestos.radarWeb !== false
+    const params = { sites: soloFuentes ? [] : (sites || barrido?.sites), categorias: categorias || barrido?.categorias, tc, radar: radarWeb, fuentes }
+    if (!params.categorias?.length || (!soloFuentes && !params.sites?.length)) throw new Error('Elegí al menos un país y una categoría')
     const run = await datos.crearRun(orgId, { barrido_id: barrido?.id ?? null, modo, estado: 'corriendo', parametros: params, inicio: new Date(ahora()).toISOString(), created_by: userId })
     const jobs = planificar(params)
     await datos.encolar(orgId, run.id, [...jobs, { tipo: 'cerrar', payload: {}, demoraMs: 120_000 }], ahora())
@@ -328,9 +340,17 @@ export function crearWorker({ datos, meli, ia = null, web = null, ahora = () => 
   async function tick() {
     const inicio = ahora()
     const resumen = { programados: await programarVencidos(), procesados: 0, estados: {} }
+    let esperas = 0
     while (ahora() - inicio < presupuestoMs) {
       const jobs = await datos.tomarJobs(5)
-      if (!jobs.length) break
+      if (!jobs.length) {
+        // Si hubo trabajos demorados por el límite de velocidad (p. ej. una página cada 2 s por sitio),
+        // se espera un poco en vez de cortar la pasada: si no, el cron haría una página cada 5 minutos
+        if (!resumen.estados.demorado || esperas >= ESPERAS_POR_TICK || presupuestoMs - (ahora() - inicio) < ESPERA_MS + 1_000) break
+        esperas++
+        await dormir(ESPERA_MS)
+        continue
+      }
       for (const job of jobs) {
         const estado = await procesar(job)
         resumen.procesados++

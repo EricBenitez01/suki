@@ -77,6 +77,10 @@ export default function BarridosPanel({ onAbrirTablero }) {
           <SelectorMercados sites={sites} setSites={setSites} categorias={categorias} setCategorias={setCategorias} sugeridas={sugeridas} />
           <button className="btn-sm primary" disabled={corriendo || !sites.length || !categorias.length} onClick={() => correr({ sites, categorias })}>
             {corriendo ? 'Encolando…' : `Barrer ${sites.length} mercado(s) × ${categorias.length} categoría(s)`}
+          </button>{' '}
+          <button className="btn-sm" disabled={corriendo || !categorias.length} onClick={() => correr({ solo_fuentes: true, categorias })}
+            title="Lee solo tus fuentes web y refina con el modelo chico. No usa Mercado Libre ni el radar.">
+            Leer solo las fuentes web
           </button>
           <div className="form-hint" style={{ marginTop: 6 }}>Lee los más vendidos y las búsquedas en tendencia de cada país y de sus subcategorías y, si el radar web está prendido en el perfil, busca en la web productos en alza. También lee tus fuentes web (abajo). Todo se compara con la competencia en ML Argentina y en Detectado queda solo lo que pasa tus reglas. Necesita Mercado Libre conectado.</div>
         </div>

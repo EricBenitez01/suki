@@ -103,16 +103,17 @@ async function lista(ctx, job) {
   const { url, profundidad = 0, tope = topeDe(f) } = job.payload
   const doc = await ctx.web.obtener(url)
   const $ = cheerio.load(doc.html)
-  // Una URL de inicio que ya es una ficha se guarda directamente
-  const propio = productoEstructurado($, doc.url)
-  if (profundidad === 0 && extraccionValida(propio) && !linksDeItemList($, doc.url).length) {
-    await guardar(ctx, job, f, doc, propio)
+  const candidatos = [...new Set([...linksDeItemList($, doc.url), ...linksDeProducto($, doc.url, f.patron_producto)])]
+    .filter(u => new URL(u).hostname === new URL(doc.url).hostname && normalizarUrl(u) !== normalizarUrl(doc.url))
+  // Una URL de inicio que ya es una ficha se guarda directamente. Un listado también puede
+  // marcar sus productos con datos estructurados: si tiene links a fichas, es un listado.
+  if (profundidad === 0 && !candidatos.length) {
+    const propio = productoEstructurado($, doc.url)
+    if (extraccionValida(propio)) await guardar(ctx, job, f, doc, propio)
     return []
   }
   const ya = await ctx.datos.contarPaginas(job.run_id, f.id)
   const restantes = Math.max(tope - ya, 0)
-  const candidatos = [...new Set([...linksDeItemList($, doc.url), ...linksDeProducto($, doc.url, f.patron_producto)])]
-    .filter(u => new URL(u).hostname === new URL(doc.url).hostname)
   const links = (await soloPermitidas(ctx, candidatos.slice(0, LIMITES_WEB.linksPorLista * 2)))
     .slice(0, Math.min(restantes, LIMITES_WEB.linksPorLista))
   const jobs = links.map(u => ({ tipo: 'pagina', payload: { fuente_id: f.id, url: u } }))

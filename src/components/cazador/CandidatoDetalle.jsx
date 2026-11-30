@@ -173,6 +173,7 @@ const nombreSitio = id => SITIOS.find(s => s.id === id)?.nombre || id
 // Señal que trajo al candidato: puesto en los más vendidos, búsqueda en tendencia o radar web
 export function textoSenal(o) {
   if (o.tipo === 'posicion') return `Puesto ${o.posicion} entre los más vendidos de ${nombreSitio(o.site_id)}`
+  if (o.fuente === 'web' && o.metricas?.origen === 'scraper') return `Fuente web: ${o.metricas?.por_que || 'producto encontrado en una tienda'}`
   if (o.fuente === 'web') return `Radar web: ${o.metricas?.por_que || 'producto en alza'}`
   return `Búsqueda en tendencia en ${nombreSitio(o.site_id)}: "${o.metricas?.palabra}"`
 }

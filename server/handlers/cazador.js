@@ -204,9 +204,9 @@ async function evaluar({ body, usuario, datos, ia }) {
 
 // Corrida manual: con un barrido guardado o eligiendo países y categorías en el momento
 async function correrBarrido({ body, usuario, datos, worker }) {
-  const { barrido_id, sites, categorias, tc } = body || {}
+  const { barrido_id, sites, categorias, tc, solo_fuentes } = body || {}
   const barrido = barrido_id ? await datos.barrido(barrido_id) : null // RLS: solo de la propia org
-  const run = await worker().iniciarRun({ orgId: usuario.orgId, barrido, sites, categorias, modo: 'manual', userId: usuario.userId, tc })
+  const run = await worker().iniciarRun({ orgId: usuario.orgId, barrido, sites, categorias, modo: 'manual', userId: usuario.userId, tc, soloFuentes: solo_fuentes === true })
   return { run, aviso: 'El barrido quedó en cola: se procesa en los próximos minutos.' }
 }
 

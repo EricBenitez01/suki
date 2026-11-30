@@ -71,10 +71,12 @@ function desdeNodo(n, base) {
 function microdata($, base) {
   const raiz = $('[itemscope][itemtype*="schema.org/Product"]').first()
   if (!raiz.length) return null
+  // Texto para nombres y precios; src/href solo para imágenes y links
   const prop = n => {
     const el = raiz.find(`[itemprop="${n}"]`).first()
     if (!el.length) return null
-    return (el.attr('content') || el.attr('src') || el.attr('href') || el.text() || '').trim() || null
+    const v = n === 'image' ? (el.attr('content') || el.attr('src') || el.attr('href')) : (el.attr('content') || el.text())
+    return (v || '').replace(/\s+/g, ' ').trim() || null
   }
   const moneda = prop('priceCurrency')
   const p = parsearPrecio(prop('price') || prop('lowPrice'), moneda)

@@ -25,6 +25,7 @@ export function haceCuanto(fecha, ahora = Date.now()) {
 
 // Por qué apareció el candidato, resumido para la tarjeta
 export function senalDe(c) {
+  if (c.radar_origen === 'scraper') return c.radar_ml_no_validado ? 'Fuente web · sin validar en ML' : 'Fuente web'
   if (c.radar) return 'Radar web'
   const pais = SITIOS.find(s => s.id === c.site_origen)?.nombre
   if (c.origen_ingreso === 'barrido') return pais ? `Barrido · ${pais}` : 'Barrido'

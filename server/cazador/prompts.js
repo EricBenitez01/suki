@@ -185,7 +185,7 @@ export const SISTEMA_REFINADO = `Ordenás productos encontrados en tiendas y pro
 Te paso su perfil (rubros y criterios) y una lista numerada de productos con título, precio y link.
 - Agrupá en una sola idea los productos que son lo mismo (mismo tipo de producto, aunque cambie la marca o el color).
 - producto: nombre genérico y claro en español. busqueda: 2 a 5 palabras con las que un comprador argentino lo buscaría en Mercado Libre.
-- por_que: una oración con lo que lo hace interesante (precio, novedad, nicho), basada solo en los datos que te paso.
+- por_que: una oración con lo que lo hace interesante (precio, rango de modelos, nicho), basada solo en los datos que te paso. No afirmes nada sobre demanda, ventas ni competencia: eso se mide después con Mercado Libre.
 - indices: los números de la lista que forman la idea.
 - relevante: false si no encaja con los rubros del perfil, si es una marca registrada que no se puede importar como genérico, o si no es un producto físico.
 No inventes productos que no estén en la lista.`

@@ -36,8 +36,15 @@ export const PRECIOS = {
   'claude-fable-5-1': { in: 10, out: 50, cacheRead: 0.25, cacheWrite: 12.5 },
 }
 
+// La API devuelve el modelo con fecha ("claude-haiku-4-5-20251001"): se busca el precio por prefijo
+export function precioDeModelo(modelo = '') {
+  if (PRECIOS[modelo]) return PRECIOS[modelo]
+  const base = Object.keys(PRECIOS).filter(k => modelo.startsWith(`${k}-`)).sort((a, b) => b.length - a.length)[0]
+  return PRECIOS[base] || PRECIOS[MODELO_EVALUACION]
+}
+
 export function costoUsd(modelo, usage = {}) {
-  const p = PRECIOS[modelo] || PRECIOS[MODELO_EVALUACION]
+  const p = precioDeModelo(modelo)
   return (
     (usage.input_tokens || 0) * p.in +
     (usage.output_tokens || 0) * p.out +

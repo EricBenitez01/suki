@@ -6,6 +6,15 @@ import { leerSitemap, ordenarSitemaps } from './cazador/scraper/sitemap.js'
 import { crearDescargador, exigirUrlPublica, ErrorDescarga } from './cazador/scraper/descarga.js'
 import { hashUrl, normalizarUrl, planificarWeb } from './cazador/scraper/procesos.js'
 import { crearWorker, planificar } from './cazador/barrido.js'
+import { costoUsd } from './cazador/ia.js'
+
+describe('costo de la IA', () => {
+  test('el modelo con fecha que devuelve la API se cobra a su precio (no al de Opus)', () => {
+    const u = { input_tokens: 4289, output_tokens: 108 }
+    expect(costoUsd('claude-haiku-4-5-20251001', u)).toBeCloseTo(costoUsd('claude-haiku-4-5', u), 10)
+    expect(costoUsd('claude-haiku-4-5-20251001', u)).toBeCloseTo(0.004829, 6)
+  })
+})
 
 describe('precios', () => {
   test.each([
@@ -48,6 +57,10 @@ describe('datos estructurados', () => {
     const html = `<div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">Lámpara LED Z</h1>
       <img itemprop="image" src="/z.jpg"><span itemprop="price" content="1299.00">$1.299</span><meta itemprop="priceCurrency" content="ARS"></div>`
     expect(productoEstructurado(html, 'https://t.example/products/z')).toMatchObject({ titulo: 'Lámpara LED Z', precio: 1299, moneda: 'ARS', metodo: 'microdata' })
+  })
+  test('microdata con el nombre dentro de un link: se lee el texto, no la URL', () => {
+    const html = '<div itemscope itemtype="https://schema.org/Product"><a itemprop="name" href="/product/1"> Galaxy Tab 3 </a><span itemprop="price" content="97.99">$97.99</span><meta itemprop="priceCurrency" content="USD"><img itemprop="image" src="/t.png"></div>'
+    expect(productoEstructurado(html, 'https://t.example/product/1')).toMatchObject({ titulo: 'Galaxy Tab 3', precio: 97.99, imagenes: ['https://t.example/t.png'] })
   })
   test('OpenGraph solo si es un producto o trae precio', () => {
     const og = '<meta property="og:title" content="Nota del blog"><meta property="og:type" content="article">'
@@ -110,7 +123,7 @@ const SITIO = {
     <url><loc>https://tienda.example/products/lampara-led-z</loc><lastmod>2026-11-25</lastmod></url>
     <url><loc>https://tienda.example/privado/products/secreto</loc></url>
     <url><loc>https://tienda.example/blog/nota</loc></url></urlset>` },
-  'https://tienda.example/coleccion': { cuerpo: '<a href="/products/auricular-bt-x1">A</a><a href="/products/soporte-tablet-9">S</a><a href="/coleccion?page=2" rel="next">Siguiente</a>' },
+  'https://tienda.example/coleccion': { cuerpo: '<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Miniatura</span><span itemprop="price" content="9.99"></span></div><a href="/products/auricular-bt-x1">A</a><a href="/products/soporte-tablet-9">S</a><a href="/coleccion?page=2" rel="next">Siguiente</a>' },
   'https://tienda.example/coleccion?page=2': { cuerpo: '<a href="/products/cable-usb-c">C</a>' },
   'https://tienda.example/products/auricular-bt-x1': { cuerpo: JSONLD },
   'https://tienda.example/products/lampara-led-z': { cuerpo: '<div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">Lámpara LED Z</h1><span itemprop="price" content="6.90"></span><meta itemprop="priceCurrency" content="USD"></div>' },
@@ -288,6 +301,55 @@ describe('barrido con fuentes web', () => {
     expect(auricular.analisis.radar.fuentes[0]).toMatchObject({ url: 'https://tienda.example/products/auricular-bt-x1', precio: 8.5 })
     expect(datos.db.runs[0].errores).toEqual([])
     expect(datos.db.runs[0].estado).toBe('ok')
+  })
+
+  test('"solo fuentes web": sin ML ni radar, y las ideas entran marcadas para validar en ML', async () => {
+    const fuentes = [{ id: 7, activo: true, acepto_terminos: true, urls_inicio: ['https://tienda.example/coleccion'], usar_sitemap: false, max_paginas: 40 }]
+    const datos = datosMemoria({ fuentes })
+    const ia = iaSimulada()
+    const radar = vi.fn()
+    // ML sin conectar: cada pedido falla con 409
+    const meli = { request: vi.fn(async () => { throw Object.assign(new Error('La cuenta de Mercado Libre no está conectada'), { status: 409 }) }) }
+    const worker = crearWorker({ datos, meli, ia: { ...ia, radar }, web: crearDescargador({ fetch: fetchSimulado(), resolver: PUBLICA }), ahora: () => datos.reloj.ahora })
+    const run = await worker.iniciarRun({ orgId: 'org', categorias: ['MLA1648'], soloFuentes: true })
+    expect(run.parametros).toMatchObject({ sites: [], radar: false, fuentes: [7] })
+    await correrHastaVaciar(worker, datos)
+    expect(radar).not.toHaveBeenCalled()
+    expect(datos.db.jobs.filter(j => ['destacados', 'tendencias', 'radar'].includes(j.tipo))).toEqual([])
+    expect(datos.db.candidatos.map(c => c.titulo).sort()).toEqual(['Auricular bluetooth', 'Soporte para tablet'])
+    expect(datos.db.candidatos[0].analisis.radar).toMatchObject({ mlNoValidado: true, sinCatalogoMla: false, origen: 'scraper' })
+    expect(datos.db.runs[0].errores).toEqual([])
+  })
+
+  test('"solo fuentes web" sin fuentes activas avisa', async () => {
+    const datos = datosMemoria({ fuentes: [] })
+    const worker = crearWorker({ datos, meli: meliVacio(), web: crearDescargador({ fetch: fetchSimulado(), resolver: PUBLICA }), ahora: () => datos.reloj.ahora })
+    await expect(worker.iniciarRun({ orgId: 'org', categorias: ['MLA1648'], soloFuentes: true })).rejects.toThrow(/fuentes web/)
+  })
+
+  test('una sola pasada del cron lee varias páginas del mismo sitio, de a una cada 2 s', async () => {
+    const fuentes = [{ id: 7, activo: true, acepto_terminos: true, urls_inicio: ['https://tienda.example/coleccion'], usar_sitemap: true, max_paginas: 40 }]
+    const datos = datosMemoria({ fuentes })
+    // Balde de un token por sitio que se recarga cada 2 s (como cazador_consumir_cupo)
+    const ultimo = {}
+    datos.consumirCupo = async clave => {
+      if (!clave.startsWith('web:')) return true
+      if (ultimo[clave] != null && datos.reloj.ahora - ultimo[clave] < 2000) return false
+      ultimo[clave] = datos.reloj.ahora
+      return true
+    }
+    const dormir = vi.fn(async ms => { datos.reloj.ahora += ms })
+    const pedidos = []
+    const fetch = vi.fn(async (url, o) => { pedidos.push({ url, t: datos.reloj.ahora }); return fetchSimulado()(url, o) })
+    const worker = crearWorker({ datos, meli: meliVacio(), ia: { ...iaSimulada(), radar: async () => ({ ideas: [] }) }, web: crearDescargador({ fetch, resolver: PUBLICA }),
+      ahora: () => datos.reloj.ahora, dormir, presupuestoMs: 45_000 })
+    await worker.iniciarRun({ orgId: 'org', categorias: ['MLA1648'], soloFuentes: true })
+    await worker.tick()
+    expect(datos.db.hallazgos.length).toBe(4) // todas las fichas en la primera pasada
+    expect(dormir).toHaveBeenCalled()
+    // Entre dos pedidos de fichas al mismo sitio pasan al menos 2 s
+    const fichas = pedidos.filter(p => p.url.includes('/products/')).map(p => p.t)
+    for (let i = 1; i < fichas.length; i++) expect(fichas[i] - fichas[i - 1]).toBeGreaterThanOrEqual(2000)
   })
 
   test('una fuente sin los términos revisados no corre', async () => {
